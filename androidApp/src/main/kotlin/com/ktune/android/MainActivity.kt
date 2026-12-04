@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                         equalizer = app.audioEffects.equalizerInfo,
                     playbackDetails = app.playbackDetails,
                     downloads = app.downloads,
+                    networkShares = app.smbShares,
                     ),
                     accountStore = app.accountStore,
                     onLoginClick = { showLogin = true },

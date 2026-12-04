@@ -61,6 +61,7 @@ class YouTubeDataSource(
     override fun open(dataSpec: DataSpec): Long {
         uri = dataSpec.uri
         val videoId = dataSpec.uri.lastPathSegment ?: throw IOException("曲IDがありません: ${dataSpec.uri}")
+        songFromUri(dataSpec.uri)?.let(youTube::rememberSong)
         transferInitializing(dataSpec)
 
         position = dataSpec.position

@@ -1,5 +1,7 @@
 package com.ktune.shared.ui
 
+import com.ktune.shared.network.SmbServer
+
 import com.ktune.shared.storage.LocalPlaylist
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Surface
@@ -149,6 +151,10 @@ fun LibraryScreen(
     localPlaylists: List<LocalPlaylist> = emptyList(),
     onOpenLocalPlaylist: (LocalPlaylist) -> Unit = {},
     onCreatePlaylist: () -> Unit = {},
+    smbServers: List<SmbServer>? = null,
+    onOpenSmb: (SmbServer) -> Unit = {},
+    onEditSmb: (SmbServer) -> Unit = {},
+    onAddSmb: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
@@ -167,6 +173,7 @@ fun LibraryScreen(
             else -> LocalLibrary(
                 localPlaylists, onOpenLocalPlaylist, onCreatePlaylist,
                 downloads, currentVideoId, onPlayDownloads, onRetryDownload, contentPadding,
+                smbServers, onOpenSmb, onEditSmb, onAddSmb,
             )
         }
     }
@@ -248,6 +255,10 @@ private fun LocalLibrary(
     onPlay: (songs: List<Song>, startIndex: Int, shuffle: Boolean) -> Unit,
     onRetry: (Song) -> Unit,
     contentPadding: PaddingValues,
+    smbServers: List<SmbServer>?,
+    onOpenSmb: (SmbServer) -> Unit,
+    onEditSmb: (SmbServer) -> Unit,
+    onAddSmb: () -> Unit,
 ) {
     val done = entries.orEmpty().filter { it.status == DownloadStatus.Completed }
     val pending = entries.orEmpty().filter { it.status != DownloadStatus.Completed }
@@ -267,6 +278,11 @@ private fun LocalLibrary(
             }
         }
         items(playlists, key = { "lp-${it.id}" }) { p -> LocalPlaylistRow(p, onClick = { onOpenPlaylist(p) }) }
+
+        if (smbServers != null) {
+            item { SectionTitle("共有フォルダ") }
+            item { SmbServerRows(smbServers, onOpenSmb, onEditSmb, onAddSmb) }
+        }
 
         item { SectionTitle("ダウンロード") }
         if (entries == null) {

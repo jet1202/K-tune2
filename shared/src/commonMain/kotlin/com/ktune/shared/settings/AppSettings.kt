@@ -70,6 +70,13 @@ data class Settings(
     val accentColor: AccentColor = AccentColor.Pink,
     /** 再生位置のバーの色。null ならハイライトカラーと同じ。 */
     val seekBarColor: AccentColor? = null,
+    /** 歌詞を探す順番。 */
+    val lyricsSources: List<SourceEntry> = SourceIds.lyricsBuiltins.map { SourceEntry(it) },
+    /** 順番に関係なく、同期歌詞が見つかればそれを使う。 */
+    val preferSyncedLyrics: Boolean = true,
+    /** 曲の音声を取る順番。 */
+    val songSources: List<SourceEntry> = SourceIds.songBuiltins.map { SourceEntry(it) },
+    val songAddons: List<SongAddon> = emptyList(),
 )
 
 /** 巻き戻し・早送りの秒数として選べる値。 */

@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.ktune.shared.model.Song
 import com.ktune.shared.model.CommentPage
 import com.ktune.shared.lyrics.Lyrics
+import com.ktune.shared.network.SmbSongs
 import androidx.compose.material.icons.automirrored.outlined.Comment
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.PlayerController
@@ -205,7 +206,7 @@ fun NowPlayingScreen(
                     NowPlayingPanel.Queue -> QueuePanel(state, controller, onMessage)
                     NowPlayingPanel.Details -> {
                         val d = details?.collectAsState()?.value
-                        DetailsPanel(song, d?.takeIf { it.videoId == song.videoId }, settings, equalizer)
+                        DetailsPanel(song, d?.takeIf { it.videoId == song.videoId }, settings, equalizer, loadLyrics)
                     }
                     NowPlayingPanel.Lyrics ->
                         if (loadLyrics != null) LyricsPanel(song, state.positionMs, controller::seekTo, loadLyrics)
@@ -291,8 +292,19 @@ fun NowPlayingScreen(
 
 /** 「詳細」：曲の情報と、音質・正規化・出力など再生中の音声の情報。 */
 @Composable
-private fun DetailsPanel(song: Song, details: PlaybackDetails?, settings: Settings, equalizer: EqualizerInfo?) {
+private fun DetailsPanel(
+    song: Song,
+    details: PlaybackDetails?,
+    settings: Settings,
+    equalizer: EqualizerInfo?,
+    loadLyrics: (suspend (Song) -> Lyrics?)?,
+) {
     val stream = details?.stream
+    // 歌詞は一度読み込むと覚えているので、「歌詞」を開いたことがあれば通信しない
+    var lyricsState by remember(song.videoId) { mutableStateOf<Result<Lyrics?>?>(null) }
+    if (loadLyrics != null) {
+        LaunchedEffect(song.videoId) { lyricsState = runCatching { loadLyrics(song) } }
+    }
     SelectionContainer {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
             DetailsHeader("曲")
@@ -300,13 +312,20 @@ private fun DetailsPanel(song: Song, details: PlaybackDetails?, settings: Settin
             InfoLine("アーティスト", song.artists.ifBlank { "不明" })
             song.album?.let { InfoLine("アルバム", it) }
             song.durationText?.let { InfoLine("長さ", it) }
-            InfoLine("動画ID", song.videoId)
+            val smb = SmbSongs.parse(song.videoId)
+            if (smb != null) InfoLine("場所（共有フォルダ）", smb.second.replace('/', '\\')) else InfoLine("動画ID", song.videoId)
 
             DetailsHeader("音質")
-            if (details != null) InfoLine("再生元", if (details.offline) "ダウンロードした曲" else "ストリーミング")
-            if (stream == null) {
+            if (details != null) InfoLine("再生元", if (smb != null) "共有フォルダ（SMB）" else if (details.offline) "ダウンロードした曲" else "ストリーミング")
+            if (smb != null) {
+                details?.sampleRateHz?.let { InfoLine("サンプルレート", formatSampleRate(it)) }
+                details?.channelCount?.let { InfoLine("音源のチャンネル", channelLabel(it)) }
+            } else if (stream == null) {
                 InfoLine("音源", "読み込み中…")
             } else {
+                stream.sourceLabel?.let { InfoLine("取得元", it) }
+                stream.sourceVideoId?.let { InfoLine("使った動画", "$it（同じ曲の別の版）") }
+                stream.sourceNote?.let { InfoLine("選んだ理由", it) }
                 InfoLine("音質の設定", StreamQuality.entries.firstOrNull { it.name == stream.quality }?.label ?: "不明")
                 InfoLine("形式", formatName(stream.mimeType, stream.codecs))
                 stream.bitrate?.let { InfoLine("ビットレート", "${(it + 500) / 1000} kbps") }
@@ -319,6 +338,7 @@ private fun DetailsPanel(song: Song, details: PlaybackDetails?, settings: Settin
             InfoLine(
                 "曲の音量（基準との差）",
                 when {
+                    smb != null -> "情報なし（共有フォルダの曲）"
                     stream == null -> "読み込み中…"
                     stream.loudnessDb == null -> "情報なし"
                     else -> signedDb(stream.loudnessDb)
@@ -328,12 +348,30 @@ private fun DetailsPanel(song: Song, details: PlaybackDetails?, settings: Settin
                 "調整した量",
                 when {
                     !settings.normalizeVolume -> "オフ（調整していません）"
+                    smb != null -> "調整していません（音量の情報なし）"
                     stream == null -> "読み込み中…"
                     details.gainDb == null -> "調整していません（音量の情報なし）"
                     details.gainLimited -> "${signedDb(details.gainDb)}（上限で打ち切り）"
                     else -> signedDb(details.gainDb)
                 },
             )
+
+            if (loadLyrics != null) {
+                DetailsHeader("歌詞")
+                val result = lyricsState
+                val lyrics = result?.getOrNull()
+                when {
+                    result == null -> InfoLine("取得元", "読み込み中…")
+                    result.isFailure -> InfoLine("取得元", "読み込めませんでした")
+                    lyrics == null || lyrics.lines.all { it.text.isBlank() } ->
+                        InfoLine("取得元", "見つかりませんでした（設定の「歌詞の取得元」で有効なものを探しました）")
+                    else -> {
+                        lyrics.details.forEach { (label, value) -> InfoLine(label, value) }
+                        InfoLine("種類", if (lyrics.synced) "同期歌詞（再生位置に合わせて表示）" else "歌詞のみ（再生位置には合わせられません）")
+                        InfoLine("行数", "${lyrics.lines.count { it.text.isNotBlank() }} 行")
+                    }
+                }
+            }
 
             DetailsHeader("出力")
             InfoLine("ステレオ／モノラル", if (settings.mono) "モノラル" else "ステレオ")

@@ -13,3 +13,9 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# smbj（SMB）：Android にない Kerberos・EL のクラスは使わない。イベントの受け取りにリフレクションを使うので残す
+-dontwarn javax.el.**
+-dontwarn org.ietf.jgss.**
+-keep class com.hierynomus.** { *; }
+-keep class net.engio.mbassy.** { *; }

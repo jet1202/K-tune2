@@ -26,6 +26,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.ktune.android.KtuneApplication
 import com.ktune.android.MainActivity
 import com.ktune.shared.model.ResolvedStream
+import com.ktune.shared.network.SmbSongs
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.settings.AppSettings
@@ -55,7 +56,9 @@ class MusicService : MediaSessionService() {
         val gain = GainAudioProcessor().apply { enabled = app.settings.state.value.normalizeVolume }
         // ダウンロード済みの曲は、ダウンロードしたときの音源の情報を使う（通信しない）
         val streamInfo: suspend (String) -> ResolvedStream? = { id ->
-            if (app.downloads.isDownloaded(id)) app.downloads.storedStream(id)
+            // 共有フォルダの曲には YouTube の音源の情報がない
+            if (SmbSongs.isSmb(id)) null
+            else if (app.downloads.isDownloaded(id)) app.downloads.storedStream(id)
             else runCatching { youTube.resolveStream(id) }.getOrNull()
         }
         // 再生の準備のときに取得済みなので、たいていはすぐ返る。
@@ -96,7 +99,7 @@ class MusicService : MediaSessionService() {
             }
         }
         val player = ExoPlayer.Builder(this, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(SongDataSource.Factory(youTube, app.downloads)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(SongDataSource.Factory(youTube, app.downloads, app.smbShares)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -190,8 +193,12 @@ private class NextTrackPreloader(
     private fun preloadNext() {
         val next = player.nextMediaItemIndex
         if (next == C.INDEX_UNSET) return
-        val id = player.getMediaItemAt(next).mediaId
-        if (!isDownloaded(id)) youTube.preload(id)
+        val item = player.getMediaItemAt(next)
+        val id = item.mediaId
+        if (!isDownloaded(id) && !SmbSongs.isSmb(id)) {
+            youTube.rememberSong(item.toSong())
+            youTube.preload(id)
+        }
     }
 }
 
@@ -219,7 +226,7 @@ private class Autoplay(
         if (settings.state.value.endAction != EndAction.Autoplay || player.repeatMode != Player.REPEAT_MODE_OFF) return
         val count = player.mediaItemCount
         if (count == 0 || player.currentMediaItemIndex != count - 1) return
-        val seed = player.currentMediaItem?.mediaId ?: return
+        val seed = player.currentMediaItem?.mediaId?.takeUnless { SmbSongs.isSmb(it) } ?: return
         if (requestedFor == seed) return
         requestedFor = seed
         scope.launch {

@@ -85,6 +85,14 @@ data class ResolvedStream(
     val sampleRate: Int? = null,
     /** 取得に使ったクライアント（WEB_REMIX など）。 */
     val clientName: String? = null,
+    /** 取得元（設定の「曲の取得元」の ID）。 */
+    val sourceId: String? = null,
+    /** 取得元の名前（「YouTube Music（音源）」など）。 */
+    val sourceLabel: String? = null,
+    /** 曲そのものとは別の動画（音源版・MV版）の音声を使ったとき、その動画の ID。 */
+    val sourceVideoId: String? = null,
+    /** その取得元を使った理由など。 */
+    val sourceNote: String? = null,
 )
 
 /** YouTube のコメント1件。 */

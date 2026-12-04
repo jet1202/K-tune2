@@ -80,6 +80,12 @@ import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.settings.SeekSecondsChoices
 import com.ktune.shared.settings.Settings
 import com.ktune.shared.settings.StreamQuality
+import com.ktune.shared.settings.SourceIds
+import com.ktune.shared.settings.lyricsSourceOrder
+import com.ktune.shared.settings.songSourceLabel
+import com.ktune.shared.settings.songSourceOrder
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.Source
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -150,6 +156,8 @@ fun SettingsScreen(
     onChange: ((Settings) -> Settings) -> Unit,
     equalizerAvailable: Boolean,
     onOpenEqualizer: () -> Unit,
+    onOpenLyricsSources: () -> Unit,
+    onOpenSongSources: () -> Unit,
     appVersion: String,
     contentPadding: PaddingValues,
     downloadSummary: String? = null,
@@ -173,6 +181,25 @@ fun SettingsScreen(
                     onClick = { picking = target },
                 )
             }
+        }
+
+        item { SettingsHeader("取得元") }
+        item {
+            SettingsRow(
+                "曲の取得元",
+                summary = settings.songSourceOrder.filter { it.enabled }.joinToString(" → ") { settings.songSourceLabel(it.id) }.ifBlank { "すべてオフ" },
+                icon = Icons.Default.Source,
+                onClick = onOpenSongSources,
+            )
+        }
+        item {
+            SettingsRow(
+                "歌詞の取得元",
+                summary = settings.lyricsSourceOrder.filter { it.enabled }.joinToString(" → ") { SourceIds.lyricsLabel(it.id) }.ifBlank { "すべてオフ" } +
+                    if (settings.preferSyncedLyrics) "（同期歌詞を優先）" else "",
+                icon = Icons.Default.Lyrics,
+                onClick = onOpenLyricsSources,
+            )
         }
 
         item { SettingsHeader("音声") }

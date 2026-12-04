@@ -14,6 +14,7 @@ activity-compose = "1.13.0"
 core-ktx = "1.19.1"
 reorderable = "3.1.0"
 mediarouter = "1.9.0"
+smbj = "0.14.0"
 
 [libraries]
 innertubex = { module = "com.github.MetrolistGroup.innertubex:innertubex", version.ref = "innertubex" }
@@ -42,6 +43,7 @@ media3-session = { module = "androidx.media3:media3-session", version.ref = "med
 media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 androidx-mediarouter = { module = "androidx.mediarouter:mediarouter", version.ref = "mediarouter" }
+smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -74,6 +74,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import com.ktune.shared.settings.AppSettings
+import com.ktune.shared.network.NetworkShares
+import com.ktune.shared.network.SmbServer
+import com.ktune.shared.network.SmbSongs
+import com.ktune.shared.model.CommentPage
 import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.youtube.YouTubeMusic
 import kotlinx.coroutines.Deferred
@@ -92,7 +96,10 @@ private sealed interface Route {
     data object Account : Route
     data object Settings : Route
     data object Equalizer : Route
+    data object LyricsSources : Route
+    data object SongSources : Route
     data class LocalPlaylist(val id: String) : Route
+    data class SmbFolder(val serverId: String, val path: String) : Route
 }
 
 
@@ -107,6 +114,8 @@ class PlatformFeatures(
     val playbackDetails: StateFlow<PlaybackDetails?>? = null,
     /** 曲のダウンロード。対応していない環境では null。 */
     val downloads: Downloads? = null,
+    /** 共有フォルダ（SMB）への接続。対応していない環境では null。 */
+    val networkShares: NetworkShares? = null,
 )
 
 /**
@@ -134,6 +143,9 @@ fun KtuneApp(
         // プレイリストに追加しようとしている曲（ダイアログを出す）
         var addingToPlaylist by remember { mutableStateOf<List<Song>?>(null) }
         var creatingPlaylist by remember { mutableStateOf(false) }
+        val smbServers = platform.networkShares?.servers?.collectAsState()?.value
+        var editingSmb by remember { mutableStateOf<SmbServer?>(null) }
+        var addingSmb by remember { mutableStateOf(false) }
         var renamingPlaylist by remember { mutableStateOf<String?>(null) }
         var deletingPlaylist by remember { mutableStateOf<String?>(null) }
         val appSettings by settings.state.collectAsState()
@@ -276,7 +288,12 @@ fun KtuneApp(
                                             Route.Account -> "アカウントの管理"
                                             Route.Settings -> "設定"
                                             Route.Equalizer -> "イコライザー・バランス"
+                                            Route.LyricsSources -> "歌詞の取得元"
+                                            Route.SongSources -> "曲の取得元"
                                             is Route.LocalPlaylist -> playlistStore.get(route.id)?.name.orEmpty()
+                                            is Route.SmbFolder -> route.path.substringAfterLast('/').ifBlank {
+                                                smbServers?.firstOrNull { it.id == route.serverId }?.name.orEmpty()
+                                            }
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -394,6 +411,8 @@ fun KtuneApp(
                                 onChange = settings::update,
                                 equalizerAvailable = platform.equalizer != null,
                                 onOpenEqualizer = { stack += Route.Equalizer },
+                                onOpenLyricsSources = { stack += Route.LyricsSources },
+                                onOpenSongSources = { stack += Route.SongSources },
                                 appVersion = platform.appVersion,
                                 contentPadding = listPadding,
                                 downloadSummary = downloadEntries?.let { list ->
@@ -401,6 +420,33 @@ fun KtuneApp(
                                     "${done.size}曲・${formatBytes(done.sumOf { it.bytes })}"
                                 },
                                 onDeleteAllDownloads = platform.downloads?.let { d -> { d.removeAll(); toast("ダウンロードした曲をすべて削除しました") } },
+                            )
+                            is Route.SmbFolder -> {
+                                val server = smbServers?.firstOrNull { it.id == route.serverId }
+                                val shares = platform.networkShares
+                                if (server != null && shares != null) {
+                                    SmbFolderScreen(
+                                        server = server,
+                                        path = route.path,
+                                        shares = shares,
+                                        currentVideoId = playerState.current?.videoId,
+                                        onOpenFolder = { stack += Route.SmbFolder(server.id, it) },
+                                        onPlay = { songs, index, shuffle ->
+                                            if (shuffle) player.playQueue(songs, 0, shuffle = true) else playFromList(songs, index)
+                                        },
+                                        contentPadding = listPadding,
+                                    )
+                                }
+                            }
+                            Route.LyricsSources -> LyricsSourcesScreen(
+                                settings = appSettings,
+                                onChange = settings::update,
+                                contentPadding = listPadding,
+                            )
+                            Route.SongSources -> SongSourcesScreen(
+                                settings = appSettings,
+                                onChange = settings::update,
+                                contentPadding = listPadding,
                             )
                             Route.Equalizer -> EqualizerScreen(
                                 settings = appSettings,
@@ -452,6 +498,10 @@ fun KtuneApp(
                                     localPlaylists = localPlaylists,
                                     onOpenLocalPlaylist = { stack += Route.LocalPlaylist(it.id) },
                                     onCreatePlaylist = { creatingPlaylist = true },
+                                    smbServers = smbServers,
+                                    onOpenSmb = { stack += Route.SmbFolder(it.id, it.path) },
+                                    onEditSmb = { editingSmb = it },
+                                    onAddSmb = { addingSmb = true },
                                 )
                             }
                         }
@@ -473,7 +523,8 @@ fun KtuneApp(
                         details = platform.playbackDetails,
                         equalizer = platform.equalizer,
                         loadLyrics = youTube::lyrics,
-                        loadComments = youTube::comments,
+                        // 共有フォルダの曲にはコメントがない
+                        loadComments = { id -> if (SmbSongs.isSmb(id)) CommentPage(emptyList(), null) else youTube.comments(id) },
                         loadMoreComments = youTube::moreComments,
                     )
                 }
@@ -502,6 +553,27 @@ fun KtuneApp(
                         onDismiss = { addingToPlaylist = null },
                     )
                 }
+                val shares = platform.networkShares
+                if (shares != null && (addingSmb || editingSmb != null)) {
+                    SmbServerDialog(
+                        initial = editingSmb,
+                        shares = shares,
+                        onDismiss = { addingSmb = false; editingSmb = null },
+                        onSaved = { server ->
+                            val isNew = addingSmb
+                            addingSmb = false
+                            editingSmb = null
+                            if (isNew) stack += Route.SmbFolder(server.id, server.path)
+                            toast(if (isNew) "「${server.name}」を追加しました" else "保存しました")
+                        },
+                        onDeleted = { server ->
+                            editingSmb = null
+                            stack.removeAll { it is Route.SmbFolder && it.serverId == server.id }
+                            toast("「${server.name}」を削除しました")
+                        },
+                    )
+                }
+
                 if (creatingPlaylist) {
                     PlaylistNameDialog(
                         title = "新しいプレイリスト",

@@ -25,6 +25,11 @@ internal object ExtraParsers {
             lines = text.lines().map { LyricLine(null, it.trim()) },
             synced = false,
             source = listOfNotNull("YouTube Music", footer).joinToString(" ・ "),
+            details = listOfNotNull(
+                "取得元" to "YouTube Music",
+                "見つけ方" to "YouTube Music の曲ページの「歌詞」タブ",
+                footer?.let { "歌詞の提供" to it },
+            ),
         )
     }
 

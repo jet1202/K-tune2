@@ -58,4 +58,6 @@ dependencies {
     implementation(libs.compose.material.icons)
     implementation(libs.kotlinx.coroutines.guava)
     implementation(libs.androidx.mediarouter)
+    // SMB（Windows の共有フォルダ・NAS）への接続。Apache-2.0
+    implementation(libs.smbj)
 }

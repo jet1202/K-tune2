@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Requirements
 import com.ktune.android.playback.YouTubeDataSource
 import com.ktune.android.playback.songUri
+import com.ktune.shared.network.SmbSongs
 import com.ktune.shared.download.DownloadEntry
 import com.ktune.shared.download.DownloadStatus
 import com.ktune.shared.download.Downloads
@@ -107,10 +108,11 @@ class AppDownloads(
     override fun download(songs: List<Song>) {
         val existing = manager.currentDownloads.associateBy { it.request.id } +
             _entries.value.filter { it.status == DownloadStatus.Completed }.associate { it.song.videoId to null }
-        songs.distinctBy { it.videoId }.forEach { song ->
+        // 共有フォルダの曲はダウンロードしない（もともと手元のネットワークにある）
+        songs.filterNot { SmbSongs.isSmb(it.videoId) }.distinctBy { it.videoId }.forEach { song ->
             val current = existing[song.videoId]
             if (song.videoId in existing && current?.state != Download.STATE_FAILED) return@forEach
-            val request = DownloadRequest.Builder(song.videoId, songUri(song.videoId))
+            val request = DownloadRequest.Builder(song.videoId, songUri(song.videoId, song))
                 .setCustomCacheKey(song.videoId)
                 .setData(json.encodeToString(Song.serializer(), song).encodeToByteArray())
                 .build()

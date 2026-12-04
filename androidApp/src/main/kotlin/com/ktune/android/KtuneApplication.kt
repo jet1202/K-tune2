@@ -1,5 +1,8 @@
 package com.ktune.android
 
+import com.ktune.shared.settings.lyricsSourceOrder
+import com.ktune.shared.youtube.streamSources
+
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -30,6 +33,9 @@ class KtuneApplication : Application() {
     lateinit var audioEffects: AudioEffects
         private set
     lateinit var downloads: AppDownloads
+
+    /** SMB（Windows の共有フォルダ・NAS）の接続先。 */
+    lateinit var smbShares: com.ktune.android.smb.SmbShares
         private set
 
     /** 再生中の曲の音声の情報。再生サービスが書き、画面の「詳細」が読む。 */
@@ -53,10 +59,15 @@ class KtuneApplication : Application() {
                     val s = settings.state.value
                     if (isUnmeteredNetwork()) s.qualityWifi else s.qualityMobile
                 }
+                // 曲・歌詞の取得元は設定の順番で試す
+                songSourcesProvider = { settings.state.value.streamSources() }
+                lyricsSourcesProvider = { settings.state.value.lyricsSourceOrder.filter { it.enabled }.map { it.id } }
+                preferSyncedLyricsProvider = { settings.state.value.preferSyncedLyrics }
                 applySession(accountStore.active?.session)
             }
         audioEffects = AudioEffects(this, settings)
         downloads = AppDownloads(this, youTube, settings)
+        smbShares = com.ktune.android.smb.SmbShares(this)
     }
 
     private fun isUnmeteredNetwork(): Boolean {

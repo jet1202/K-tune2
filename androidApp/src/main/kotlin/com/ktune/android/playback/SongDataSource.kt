@@ -6,6 +6,8 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import com.ktune.android.download.AppDownloads
+import com.ktune.android.smb.SmbDataSource
+import com.ktune.android.smb.SmbShares
 import com.ktune.shared.youtube.YouTubeMusic
 
 /**
@@ -16,12 +18,13 @@ class SongDataSource private constructor(
     private val downloads: AppDownloads,
     private val online: DataSource.Factory,
     private val offline: DataSource.Factory,
+    private val shares: SmbShares,
 ) : DataSource {
 
-    class Factory(youTube: YouTubeMusic, private val downloads: AppDownloads) : DataSource.Factory {
+    class Factory(youTube: YouTubeMusic, private val downloads: AppDownloads, private val shares: SmbShares) : DataSource.Factory {
         private val online = YouTubeDataSource.Factory(youTube)
         private val offline = downloads.cacheDataSourceFactory(online)
-        override fun createDataSource(): DataSource = SongDataSource(downloads, online, offline)
+        override fun createDataSource(): DataSource = SongDataSource(downloads, online, offline, shares)
     }
 
     private val listeners = mutableListOf<TransferListener>()
@@ -33,7 +36,12 @@ class SongDataSource private constructor(
 
     override fun open(dataSpec: DataSpec): Long {
         val videoId = dataSpec.uri.lastPathSegment
-        val source = (if (videoId != null && downloads.isDownloaded(videoId)) offline else online).createDataSource()
+        val source = when {
+            // 共有フォルダ（SMB）の曲
+            dataSpec.uri.scheme == SmbDataSource.SCHEME -> SmbDataSource(shares)
+            videoId != null && downloads.isDownloaded(videoId) -> offline.createDataSource()
+            else -> online.createDataSource()
+        }
         listeners.forEach(source::addTransferListener)
         current = source
         return source.open(dataSpec)
