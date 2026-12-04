@@ -1,0 +1,73 @@
+package com.ktune.shared.model
+
+/** 再生できる1曲。 */
+data class Song(
+    val videoId: String,
+    val title: String,
+    val artists: String,
+    val album: String? = null,
+    val durationText: String? = null,
+    val thumbnailUrl: String? = null,
+)
+
+/** ホームやライブラリに並ぶ項目。 */
+sealed interface MusicItem {
+    val title: String
+    val subtitle: String
+    val thumbnailUrl: String?
+
+    data class SongItem(val song: Song) : MusicItem {
+        override val title get() = song.title
+        override val subtitle get() = song.artists
+        override val thumbnailUrl get() = song.thumbnailUrl
+    }
+
+    /** プレイリスト・アルバム・アーティストなど、開くと曲一覧になるもの。 */
+    data class CollectionItem(
+        val browseId: String,
+        override val title: String,
+        override val subtitle: String,
+        override val thumbnailUrl: String?,
+        val kind: CollectionKind,
+    ) : MusicItem
+}
+
+enum class CollectionKind { Playlist, Album, Artist, Other }
+
+data class HomeSection(
+    val title: String,
+    val items: List<MusicItem>,
+)
+
+data class CollectionPage(
+    val title: String,
+    val subtitle: String,
+    val thumbnailUrl: String?,
+    val songs: List<Song>,
+    val continuation: String?,
+)
+
+data class AccountInfo(
+    val name: String,
+    val email: String?,
+    val photoUrl: String?,
+)
+
+/** ログイン情報。WebViewから取り出したCookieなど。 */
+data class AuthSession(
+    val cookie: String,
+    val visitorData: String?,
+    val dataSyncId: String?,
+    val authUser: String?,
+)
+
+/** InnerTubeXが解決した再生用のストリーム情報。 */
+data class ResolvedStream(
+    val videoId: String,
+    val url: String,
+    val headers: Map<String, String>,
+    val contentLength: Long?,
+    val mimeType: String?,
+    val chunkSize: Long,
+    val expiresAtEpochMs: Long?,
+)
