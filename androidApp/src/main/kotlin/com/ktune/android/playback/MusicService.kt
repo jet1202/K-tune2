@@ -16,12 +16,20 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.ktune.android.KtuneApplication
 import com.ktune.android.MainActivity
+import com.ktune.shared.player.EndAction
+import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.youtube.YouTubeMusic
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /** バックグラウンド再生と通知・ロック画面の操作を担当するサービス。 */
 @UnstableApi
 class MusicService : MediaSessionService() {
     private var session: MediaSession? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
         super.onCreate()
@@ -50,6 +58,7 @@ class MusicService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         player.addListener(NextTrackPreloader(player, youTube))
+        player.addListener(Autoplay(player, youTube, (application as KtuneApplication).settings, scope))
 
         val openApp = PendingIntent.getActivity(
             this,
@@ -78,6 +87,7 @@ class MusicService : MediaSessionService() {
             release()
         }
         session = null
+        scope.cancel()
         super.onDestroy()
     }
 
@@ -109,5 +119,43 @@ private class NextTrackPreloader(
     }
 }
 
-fun MediaItem.withPlaybackUri(): MediaItem =
-    buildUpon().setUri("ktune://song/$mediaId").build()
+/**
+ * 「似た曲を続けて再生」：キューの最後の曲になったら、その曲のラジオから似た曲をキューに足す。
+ * 画面を閉じていても続くよう、サービス側で行う。
+ */
+private class Autoplay(
+    private val player: Player,
+    private val youTube: YouTubeMusic,
+    private val settings: AppSettings,
+    private val scope: CoroutineScope,
+) : Player.Listener {
+    private var requestedFor: String? = null
+
+    override fun onEvents(player: Player, events: Player.Events) {
+        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED)) {
+            maybeExtend()
+        }
+    }
+
+    private fun maybeExtend() {
+        if (settings.endAction.value != EndAction.Autoplay || player.repeatMode != Player.REPEAT_MODE_OFF) return
+        val count = player.mediaItemCount
+        if (count == 0 || player.currentMediaItemIndex != count - 1) return
+        val seed = player.currentMediaItem?.mediaId ?: return
+        if (requestedFor == seed) return
+        requestedFor = seed
+        scope.launch {
+            val radio = runCatching { youTube.radio(seed) }.getOrNull() ?: run { requestedFor = null; return@launch }
+            val queued = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).mediaId }
+            val songs = radio.filterNot { it.videoId in queued }
+            if (songs.isNotEmpty()) {
+                val wasEnded = player.playbackState == Player.STATE_ENDED
+                player.addMediaItems(songs.map { it.toMediaItem() })
+                if (wasEnded) {
+                    player.seekTo(player.currentMediaItemIndex + 1, 0L)
+                    player.play()
+                }
+            }
+        }
+    }
+}

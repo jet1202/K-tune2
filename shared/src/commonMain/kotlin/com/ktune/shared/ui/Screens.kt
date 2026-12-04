@@ -1,5 +1,6 @@
 package com.ktune.shared.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,15 +20,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,21 +40,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.HomeSection
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.Song
-import kotlinx.coroutines.launch
 
 /** 読み込み状態。 */
 sealed interface Load<out T> {
@@ -59,7 +61,7 @@ sealed interface Load<out T> {
     data class Failed(val message: String) : Load<Nothing>
 }
 
-/** [key] が変わるか [retry] を呼ぶと読み込み直す。 */
+/** [keys] が変わるか、返した関数を呼ぶと読み込み直す。 */
 @Composable
 fun <T> rememberLoad(vararg keys: Any?, block: suspend () -> T): Pair<Load<T>, () -> Unit> {
     var attempt by remember { mutableIntStateOf(0) }
@@ -83,24 +85,45 @@ fun <T> rememberLoad(vararg keys: Any?, block: suspend () -> T): Pair<Load<T>, (
 fun HomeScreen(
     load: Load<List<HomeSection>>,
     onRetry: () -> Unit,
-    onItemClick: (MusicItem, List<MusicItem>) -> Unit,
+    onItemClick: (MusicItem) -> Unit,
+    accountButton: @Composable () -> Unit,
     contentPadding: PaddingValues,
 ) {
-    when (load) {
-        Load.Loading -> Loading()
-        is Load.Failed -> ErrorMessage(load.message, onRetry)
-        is Load.Ready -> LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
-            item { ScreenHeader("ホーム") }
-            items(load.value) { section ->
-                SectionTitle(section.title)
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(section.items) { item -> ItemCard(item, onClick = { onItemClick(item, section.items) }) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("ホーム", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            accountButton()
+        }
+        when (load) {
+            Load.Loading -> Loading()
+            is Load.Failed -> ErrorMessage(load.message, onRetry)
+            is Load.Ready -> LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
+                items(load.value) { section ->
+                    SectionTitle(section.title)
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(section.items) { item -> ItemCard(item, onClick = { onItemClick(item) }) }
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
-                Spacer(Modifier.height(12.dp))
             }
+        }
+    }
+}
+
+/** ホーム右上のアカウントボタン。 */
+@Composable
+fun AccountButton(account: AccountInfo?, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        if (account?.photoUrl != null) {
+            Artwork(account.photoUrl, 32.dp, shape = CircleShape)
+        } else {
+            Icon(Icons.Default.AccountCircle, contentDescription = "アカウント", modifier = Modifier.size(32.dp))
         }
     }
 }
@@ -110,78 +133,125 @@ fun HomeScreen(
 @Composable
 fun LibraryScreen(
     isLoggedIn: Boolean,
-    account: AccountInfo?,
+    pins: List<MusicItem.CollectionItem>,
     load: Load<List<MusicItem.CollectionItem>>,
     onRetry: () -> Unit,
     onLogin: () -> Unit,
-    onLogout: () -> Unit,
     onOpen: (MusicItem.CollectionItem) -> Unit,
     contentPadding: PaddingValues,
 ) {
-    if (!isLoggedIn) {
-        Column(
-            Modifier.fillMaxSize().padding(32.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("ライブラリ", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "YouTube Music にログインすると、プレイリストや高く評価した曲を表示できます。",
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = onLogin) { Text("ログイン") }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "ライブラリ",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+        )
+        PrimaryTabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("YouTube Music") }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("ローカル") }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        return
+        when (tab) {
+            0 -> YouTubeLibrary(isLoggedIn, pins, load, onRetry, onLogin, onOpen, contentPadding)
+            else -> LocalLibraryPlaceholder()
+        }
     }
+}
+
+@Composable
+private fun YouTubeLibrary(
+    isLoggedIn: Boolean,
+    pins: List<MusicItem.CollectionItem>,
+    load: Load<List<MusicItem.CollectionItem>>,
+    onRetry: () -> Unit,
+    onLogin: () -> Unit,
+    onOpen: (MusicItem.CollectionItem) -> Unit,
+    contentPadding: PaddingValues,
+) {
     LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
-        item {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Artwork(account?.photoUrl, 40.dp, shape = CircleShape)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(account?.name ?: "ライブラリ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    account?.email?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                IconButton(onClick = onLogout) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "ログアウト")
+        if (pins.isNotEmpty()) {
+            item { SectionTitle("ピン止め") }
+            items(pins, key = { "pin-${it.browseId}" }) { CollectionRow(it, pinned = true, onClick = { onOpen(it) }) }
+        }
+        if (!isLoggedIn) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "YouTube Music にログインすると、プレイリストや高く評価した曲を表示できます。",
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = onLogin) { Text("ログイン") }
                 }
             }
+            return@LazyColumn
         }
         when (load) {
             Load.Loading -> item { Loading(Modifier.height(240.dp)) }
             is Load.Failed -> item { ErrorMessage(load.message, onRetry, Modifier.height(240.dp)) }
             is Load.Ready -> {
                 item { SectionTitle("プレイリスト") }
-                items(load.value) { playlist ->
-                    ListItem(
-                        headlineContent = { Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { Text(playlist.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingContent = { Artwork(playlist.thumbnailUrl, 56.dp) },
-                        modifier = Modifier.clickable { onOpen(playlist) },
-                    )
-                }
+                items(load.value, key = { it.browseId }) { CollectionRow(it, pinned = false, onClick = { onOpen(it) }) }
             }
         }
     }
 }
 
+@Composable
+private fun CollectionRow(item: MusicItem.CollectionItem, pinned: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Artwork(item.thumbnailUrl, 56.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                item.subtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (pinned) Icon(Icons.Default.PushPin, contentDescription = "ピン止め中", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun LocalLibraryPlaceholder() {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Default.DownloadForOffline, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        Text("ダウンロードした曲がここに表示されます", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
 // ---------------- プレイリスト / アルバム ----------------
 
+/**
+ * プレイリスト・アルバムの画面。
+ * - 「再生」「シャッフル」はキューを入れ替える
+ * - 曲をタップすると、その曲から最後までをキューに入れる
+ */
 @Composable
 fun CollectionScreen(
     load: Load<CollectionPage>,
     onRetry: () -> Unit,
     loadMore: suspend (String) -> Pair<List<Song>, String?>,
     currentVideoId: String?,
-    onPlay: (songs: List<Song>, index: Int, shuffle: Boolean) -> Unit,
+    onPlaySongs: (songs: List<Song>, startIndex: Int) -> Unit,
+    onPlayAll: (shuffle: Boolean) -> Unit,
     contentPadding: PaddingValues,
 ) {
     when (load) {
@@ -192,7 +262,6 @@ fun CollectionScreen(
             var songs by remember(page) { mutableStateOf(page.songs) }
             var continuation by remember(page) { mutableStateOf(page.continuation) }
             var loadingMore by remember(page) { mutableStateOf(false) }
-            val scope = rememberCoroutineScope()
             val listState = rememberLazyListState()
             val nearEnd by remember {
                 derivedStateOf {
@@ -222,12 +291,7 @@ fun CollectionScreen(
                     ) {
                         Artwork(page.thumbnailUrl, 200.dp, shape = RoundedCornerShape(12.dp))
                         Spacer(Modifier.height(12.dp))
-                        Text(
-                            page.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                        )
+                        Text(page.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         if (page.subtitle.isNotBlank()) {
                             Text(
                                 page.subtitle,
@@ -238,12 +302,12 @@ fun CollectionScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { onPlay(songs, 0, false) }, enabled = songs.isNotEmpty()) {
+                            Button(onClick = { onPlayAll(false) }, enabled = songs.isNotEmpty()) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                                 Spacer(Modifier.size(4.dp))
                                 Text("再生")
                             }
-                            FilledTonalButton(onClick = { onPlay(songs, 0, true) }, enabled = songs.isNotEmpty()) {
+                            FilledTonalButton(onClick = { onPlayAll(true) }, enabled = songs.isNotEmpty()) {
                                 Icon(Icons.Default.Shuffle, contentDescription = null)
                                 Spacer(Modifier.size(4.dp))
                                 Text("シャッフル")
@@ -262,7 +326,7 @@ fun CollectionScreen(
                     }
                 }
                 itemsIndexed(songs, key = { i, s -> "$i-${s.videoId}" }) { index, song ->
-                    SongRow(song, onClick = { onPlay(songs, index, false) }, isCurrent = song.videoId == currentVideoId)
+                    SongRow(song, onClick = { onPlaySongs(songs, index) }, isCurrent = song.videoId == currentVideoId)
                 }
                 if (loadingMore) item { Loading(Modifier.height(64.dp)) }
             }

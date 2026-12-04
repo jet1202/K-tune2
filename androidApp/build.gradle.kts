@@ -13,8 +13,8 @@ android {
         applicationId = "com.ktune.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -57,4 +57,5 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.compose.material.icons)
     implementation(libs.kotlinx.coroutines.guava)
+    implementation(libs.androidx.mediarouter)
 }

@@ -3,49 +3,82 @@ package com.ktune.shared.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ktune.shared.model.CollectionKind
+import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.Song
 import com.ktune.shared.player.PlayerController
+import com.ktune.shared.storage.PinStore
 import com.ktune.shared.youtube.YouTubeMusic
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
-private sealed interface Tab {
-    data object Home : Tab
-    data object Library : Tab
+private enum class Tab(val label: String, val icon: ImageVector) {
+    Home("ホーム", Icons.Default.Home),
+    Search("検索", Icons.Default.Search),
+    Library("ライブラリ", Icons.Default.LibraryMusic),
 }
 
-private data class CollectionRoute(val browseId: String, val title: String)
+/** タブの上に重ねて開く画面。 */
+private sealed interface Route {
+    data class Collection(val item: MusicItem.CollectionItem) : Route
+    data object Account : Route
+    data object Settings : Route
+}
 
 val KtuneDarkColors: ColorScheme = darkColorScheme(
     primary = Color(0xFFFF5C7A),
@@ -58,6 +91,13 @@ val KtuneDarkColors: ColorScheme = darkColorScheme(
     surfaceContainer = Color(0xFF18181B),
 )
 
+/** プラットフォームごとの機能。無いものは null。 */
+class PlatformFeatures(
+    val appVersion: String = "",
+    /** 再生デバイス（スピーカー・Bluetoothなど）を選ぶ画面を開く。 */
+    val openOutputSwitcher: (() -> Unit)? = null,
+)
+
 /**
  * アプリのルート画面。Android・PCで共通。
  * ログイン画面と再生の仕組みだけはプラットフォーム側から受け取る。
@@ -67,36 +107,71 @@ val KtuneDarkColors: ColorScheme = darkColorScheme(
 fun KtuneApp(
     youTube: YouTubeMusic,
     player: PlayerController,
+    pinStore: PinStore,
     onLoginClick: () -> Unit,
     onLogout: () -> Unit,
+    platform: PlatformFeatures = PlatformFeatures(),
     colorScheme: ColorScheme = KtuneDarkColors,
 ) {
     MaterialTheme(colorScheme = colorScheme) {
         val session by youTube.session.collectAsState()
         val playerState by player.state.collectAsState()
+        val pins by pinStore.pins.collectAsState()
         val scope = rememberCoroutineScope()
+        val snackbar = remember { SnackbarHostState() }
 
-        var tab by remember { mutableStateOf<Tab>(Tab.Home) }
-        val stack = remember { mutableStateListOf<CollectionRoute>() }
+        var tab by remember { mutableStateOf(Tab.Home) }
+        val stack = remember { mutableStateListOf<Route>() }
         var nowPlayingOpen by remember { mutableStateOf(false) }
+        var infoSong by remember { mutableStateOf<Song?>(null) }
 
         val (home, retryHome) = rememberLoad(session) { youTube.home() }
         val (library, retryLibrary) = rememberLoad(session) { if (session != null) youTube.libraryPlaylists() else emptyList() }
         val (account, _) = rememberLoad(session) { youTube.account() }
 
-        fun playSongWithRadio(song: Song) {
-            player.playQueue(listOf(song), 0)
-            scope.launch {
-                runCatching { youTube.radio(song.videoId) }.onSuccess { radio ->
-                    player.addToQueue(radio.filterNot { it.videoId == song.videoId })
+        // プレイリストの全曲（まだ読み込んでいない続きも含む）。何度も取りに行かないよう覚えておく
+        val fullLists = remember { mutableStateMapOf<String, Deferred<List<Song>>>() }
+        fun fullSongs(browseId: String, page: CollectionPage): Deferred<List<Song>> =
+            fullLists.getOrPut(browseId) {
+                scope.async {
+                    (page.songs + runCatching { youTube.collectionRest(page.continuation) }.getOrDefault(emptyList()))
+                        .distinctBy { it.videoId }
+                }
+            }
+
+        fun toast(message: String) {
+            scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(message) }
+        }
+
+        val songActions = remember(player) {
+            object : SongActions {
+                override fun playNext(songs: List<Song>) {
+                    player.playNext(songs); toast("次に再生します")
+                }
+
+                override fun addToQueue(songs: List<Song>) {
+                    player.addToQueue(songs); toast("再生キューに追加しました")
+                }
+
+                override fun showInfo(song: Song) {
+                    infoSong = song
                 }
             }
         }
 
-        fun openItem(item: MusicItem) {
+        /** 曲一覧から1曲選んだとき：その曲から一覧の最後までをキューに入れる。 */
+        fun playFromList(songs: List<Song>, index: Int) {
+            player.playQueue(songs.drop(index), 0)
+        }
+
+        fun openItem(item: MusicItem, siblings: List<MusicItem> = emptyList()) {
             when (item) {
-                is MusicItem.SongItem -> playSongWithRadio(item.song)
-                is MusicItem.CollectionItem -> stack += CollectionRoute(item.browseId, item.title)
+                is MusicItem.SongItem -> {
+                    val songs = siblings.filterIsInstance<MusicItem.SongItem>().map { it.song }
+                    val index = songs.indexOfFirst { it.videoId == item.song.videoId }
+                    if (index >= 0) playFromList(songs, index) else player.playQueue(listOf(item.song))
+                }
+                is MusicItem.CollectionItem -> stack += Route.Collection(item)
             }
         }
 
@@ -104,84 +179,233 @@ fun KtuneApp(
             if (nowPlayingOpen) nowPlayingOpen = false else stack.removeLastOrNull()
         }
 
-        Box(Modifier.fillMaxSize()) {
-            Scaffold(
-                topBar = {
-                    stack.lastOrNull()?.let { route ->
-                        TopAppBar(
-                            title = { Text(route.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            navigationIcon = {
-                                IconButton(onClick = { stack.removeLastOrNull() }) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
-                                }
-                            },
-                        )
+        CompositionLocalProvider(LocalSongActions provides songActions) {
+            Box(Modifier.fillMaxSize()) {
+                val route = stack.lastOrNull()
+                // 開いているプレイリストの読み込み結果（上部バーのメニューでも使う）
+                val collectionRoute = route as? Route.Collection
+                val (page, retryPage) = rememberLoad(collectionRoute?.item?.browseId, session) {
+                    collectionRoute?.let { youTube.collection(it.item.browseId) }
+                }
+
+                fun withFullSongs(action: (List<Song>) -> Unit) {
+                    val r = collectionRoute ?: return
+                    val p = (page as? Load.Ready)?.value ?: return
+                    scope.launch {
+                        val deferred = fullSongs(r.item.browseId, p)
+                        if (!deferred.isCompleted) toast("曲を読み込んでいます…")
+                        action(deferred.await())
                     }
-                },
-                bottomBar = {
-                    Column {
-                        playerState.error?.let { ErrorBanner(it, onDismiss = player::clearError) }
-                        MiniPlayer(playerState, player, onExpand = { nowPlayingOpen = true })
-                        NavigationBar {
-                            NavigationBarItem(
-                                selected = tab == Tab.Home,
-                                onClick = { tab = Tab.Home; stack.clear() },
-                                icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                                label = { Text("ホーム") },
-                            )
-                            NavigationBarItem(
-                                selected = tab == Tab.Library,
-                                onClick = { tab = Tab.Library; stack.clear() },
-                                icon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) },
-                                label = { Text("ライブラリ") },
+                }
+
+                Scaffold(
+                    snackbarHost = { SnackbarHost(snackbar) },
+                    topBar = {
+                        if (route != null) {
+                            TopAppBar(
+                                title = {
+                                    Text(
+                                        when (route) {
+                                            is Route.Collection -> route.item.title
+                                            Route.Account -> "アカウントの管理"
+                                            Route.Settings -> "設定"
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                navigationIcon = {
+                                    IconButton(onClick = { stack.removeLastOrNull() }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
+                                    }
+                                },
+                                actions = {
+                                    if (route is Route.Collection && route.item.kind != CollectionKind.Artist) {
+                                        val pinned = pins.any { it.browseId == route.item.browseId }
+                                        IconButton(onClick = {
+                                            val p = (page as? Load.Ready)?.value
+                                            pinStore.toggle(
+                                                route.item.copy(
+                                                    thumbnailUrl = route.item.thumbnailUrl ?: p?.thumbnailUrl,
+                                                    subtitle = route.item.subtitle.ifBlank { p?.subtitle.orEmpty() },
+                                                ),
+                                            )
+                                            toast(if (pinned) "ピン止めを外しました" else "ライブラリにピン止めしました")
+                                        }) {
+                                            Icon(
+                                                if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                                contentDescription = "ピン止め",
+                                                tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                        CollectionMenuButton(
+                                            onPlayNext = { withFullSongs { songActions.playNext(it) } },
+                                            onAddToQueue = { withFullSongs { songActions.addToQueue(it) } },
+                                            onAddToQueueShuffled = { withFullSongs { songActions.addToQueue(it.shuffled()) } },
+                                        )
+                                    }
+                                },
                             )
                         }
-                    }
-                },
-            ) { padding ->
-                val content = Modifier.padding(top = padding.calculateTopPadding())
-                val listPadding = PaddingValues(bottom = padding.calculateBottomPadding())
-                Box(content) {
-                    val route = stack.lastOrNull()
-                    when {
-                        route != null -> {
-                            val (page, retryPage) = rememberLoad(route, session) { youTube.collection(route.browseId) }
-                            CollectionScreen(
-                                load = page,
+                    },
+                    bottomBar = {
+                        Column {
+                            playerState.error?.let { ErrorBanner(it, onDismiss = player::clearError) }
+                            MiniPlayer(playerState, player, onExpand = { nowPlayingOpen = true })
+                            BottomBar(tab) { tab = it; stack.clear() }
+                        }
+                    },
+                ) { padding ->
+                    val content = Modifier.padding(top = padding.calculateTopPadding())
+                    val listPadding = PaddingValues(bottom = padding.calculateBottomPadding())
+                    Box(content) {
+                        when (route) {
+                            is Route.Collection -> CollectionScreen(
+                                load = page.mapReady { it ?: CollectionPage("", "", null, emptyList(), null) },
                                 onRetry = retryPage,
                                 loadMore = youTube::collectionMore,
                                 currentVideoId = playerState.current?.videoId,
-                                onPlay = { songs, index, shuffle -> player.playQueue(songs, index, shuffle) },
+                                onPlaySongs = { songs, index ->
+                                    playFromList(songs, index)
+                                    // 画面にまだ出ていない続きの曲も、裏で取得してキューの後ろに足す
+                                    val p = (page as? Load.Ready)?.value ?: return@CollectionScreen
+                                    if (p.continuation != null) {
+                                        scope.launch {
+                                            val all = fullSongs(route.item.browseId, p).await()
+                                            val queued = songs.mapTo(HashSet()) { it.videoId }
+                                            player.addToQueue(all.filterNot { it.videoId in queued })
+                                        }
+                                    }
+                                },
+                                onPlayAll = { shuffle -> withFullSongs { player.playQueue(it, 0, shuffle) } },
                                 contentPadding = listPadding,
                             )
+                            Route.Account -> AccountScreen(
+                                isLoggedIn = session != null,
+                                account = (account as? Load.Ready)?.value,
+                                onAddAccount = onLoginClick,
+                                onLogout = { onLogout(); stack.clear(); toast("ログアウトしました") },
+                                contentPadding = listPadding,
+                            )
+                            Route.Settings -> SettingsScreen(
+                                endAction = playerState.endAction,
+                                onEndActionChange = player::setEndAction,
+                                appVersion = platform.appVersion,
+                                contentPadding = listPadding,
+                            )
+                            null -> when (tab) {
+                                Tab.Home -> HomeScreen(
+                                    load = home,
+                                    onRetry = retryHome,
+                                    onItemClick = { item ->
+                                        val section = (home as? Load.Ready)?.value?.firstOrNull { item in it.items }
+                                        openItem(item, section?.items.orEmpty())
+                                    },
+                                    accountButton = {
+                                        AccountMenu(
+                                            account = (account as? Load.Ready)?.value,
+                                            onAddAccount = onLoginClick,
+                                            onManage = { stack += Route.Account },
+                                            onSettings = { stack += Route.Settings },
+                                        )
+                                    },
+                                    contentPadding = listPadding,
+                                )
+                                Tab.Search -> SearchScreen(
+                                    youTube = youTube,
+                                    currentVideoId = playerState.current?.videoId,
+                                    onPlaySong = { item, sectionSongs -> openItem(item, sectionSongs) },
+                                    onOpen = { openItem(it) },
+                                    contentPadding = listPadding,
+                                )
+                                Tab.Library -> LibraryScreen(
+                                    isLoggedIn = session != null,
+                                    pins = pins,
+                                    load = library,
+                                    onRetry = retryLibrary,
+                                    onLogin = onLoginClick,
+                                    onOpen = { openItem(it) },
+                                    contentPadding = listPadding,
+                                )
+                            }
                         }
-                        tab == Tab.Home -> HomeScreen(
-                            load = home,
-                            onRetry = retryHome,
-                            onItemClick = { item, _ -> openItem(item) },
-                            contentPadding = listPadding,
-                        )
-                        else -> LibraryScreen(
-                            isLoggedIn = session != null,
-                            account = (account as? Load.Ready)?.value,
-                            load = library,
-                            onRetry = retryLibrary,
-                            onLogin = onLoginClick,
-                            onLogout = onLogout,
-                            onOpen = { openItem(it) },
-                            contentPadding = listPadding,
-                        )
                     }
                 }
-            }
 
-            AnimatedVisibility(
-                visible = nowPlayingOpen && playerState.current != null,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
-            ) {
-                NowPlayingScreen(playerState, player, onCollapse = { nowPlayingOpen = false })
+                AnimatedVisibility(
+                    visible = nowPlayingOpen && playerState.current != null,
+                    enter = slideInVertically { it },
+                    exit = slideOutVertically { it },
+                ) {
+                    NowPlayingScreen(
+                        state = playerState,
+                        controller = player,
+                        onCollapse = { nowPlayingOpen = false },
+                        onOutputDevice = platform.openOutputSwitcher,
+                        onMessage = ::toast,
+                    )
+                }
+
+                infoSong?.let { SongInfoDialog(it, onDismiss = { infoSong = null }) }
             }
+        }
+    }
+}
+
+private fun <T, R> Load<T>.mapReady(transform: (T) -> R): Load<R> = when (this) {
+    Load.Loading -> Load.Loading
+    is Load.Failed -> this
+    is Load.Ready -> Load.Ready(transform(value))
+}
+
+/** 下部メニュー。標準の NavigationBar より低く、文字も小さくしている。 */
+@Composable
+private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp)) {
+            Tab.entries.forEach { t ->
+                val active = t == selected
+                val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clickable { onSelect(t) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                ) {
+                    Icon(t.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+                    Text(t.label, color = color, fontSize = 10.sp, lineHeight = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+/** ホーム右上のアカウントボタンと、そのメニュー。 */
+@Composable
+private fun AccountMenu(
+    account: com.ktune.shared.model.AccountInfo?,
+    onAddAccount: () -> Unit,
+    onManage: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AccountButton(account, onClick = { open = true })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("アカウントを追加") },
+                leadingIcon = { Icon(Icons.Default.PersonAdd, null) },
+                onClick = { open = false; onAddAccount() },
+            )
+            DropdownMenuItem(
+                text = { Text("アカウントの管理") },
+                leadingIcon = { Icon(Icons.Default.ManageAccounts, null) },
+                onClick = { open = false; onManage() },
+            )
+            DropdownMenuItem(
+                text = { Text("設定") },
+                leadingIcon = { Icon(Icons.Default.Settings, null) },
+                onClick = { open = false; onSettings() },
+            )
         }
     }
 }

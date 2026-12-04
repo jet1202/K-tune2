@@ -25,6 +25,55 @@ internal object Parsers {
             if (items.isEmpty()) null else HomeSection(title, items)
         }
 
+    // ---------- 検索 ----------
+
+    fun search(root: JsonElement): List<HomeSection> {
+        val sections = mutableListOf<HomeSection>()
+        // 「上位の検索結果」カード（アーティストなら、その人気曲も一緒に入っている）
+        root.findAll("musicCardShelfRenderer").firstOrNull()?.let { card ->
+            val top = cardItem(card)
+            val topArtist = (top as? MusicItem.CollectionItem)?.takeIf { it.kind == CollectionKind.Artist }?.title
+            val rest = card["contents"].array.mapNotNull(::item).map { item ->
+                if (item is MusicItem.SongItem && item.song.artists.isBlank() && topArtist != null) {
+                    MusicItem.SongItem(item.song.copy(artists = topArtist))
+                } else item
+            }
+            val items = listOfNotNull(top) + rest
+            if (items.isNotEmpty()) sections += HomeSection(card["header"]?.findFirst("title").text ?: "上位の検索結果", items)
+        }
+        // 種類ごとの棚（以前の形式）
+        root.findAll("musicShelfRenderer").forEach { shelf ->
+            val items = shelf["contents"].array.mapNotNull(::item)
+            if (items.isNotEmpty()) sections += HomeSection(shelf["title"].text.orEmpty(), items)
+        }
+        // 1件ずつ並ぶ形式（2025年以降）
+        val loose = root.findAll("itemSectionRenderer").flatMap { it["contents"].array.mapNotNull(::item) }
+        if (loose.isNotEmpty()) sections += HomeSection("検索結果", loose.distinctBy { it.key })
+        return sections
+    }
+
+    private val MusicItem.key: String
+        get() = when (this) {
+            is MusicItem.SongItem -> song.videoId
+            is MusicItem.CollectionItem -> browseId
+        }
+
+    fun searchSuggestions(root: JsonElement): List<String> =
+        root.findAll("searchSuggestionRenderer").mapNotNull { it["suggestion"].text }.distinct()
+
+    private fun cardItem(card: JsonElement): MusicItem? {
+        val title = card["title"].text ?: return null
+        val subtitle = card["subtitle"].text.orEmpty()
+        val thumbnail = card["thumbnail"].bestThumbnail()
+        val nav = card["title"]?.get("runs")?.get(0)?.get("navigationEndpoint") ?: card["onTap"]
+        nav?.findFirst("watchEndpoint")?.get("videoId").str?.let { videoId ->
+            return MusicItem.SongItem(Song(videoId, title, subtitle.split(" • ").getOrElse(1) { subtitle }, thumbnailUrl = thumbnail))
+        }
+        val browse = nav?.findFirst("browseEndpoint") ?: return null
+        val browseId = browse["browseId"].str ?: return null
+        return MusicItem.CollectionItem(browseId, title, subtitle, thumbnail, kindOf(browse))
+    }
+
     // ---------- ライブラリ ----------
 
     fun libraryPlaylists(root: JsonElement): List<MusicItem.CollectionItem> =
@@ -134,8 +183,9 @@ internal object Parsers {
         } else {
             // 「曲 • アーティスト • 3:21」のような形式から、それらしい部分を取る
             columns.getOrNull(1).text.orEmpty()
-                .split(" • ").filterNot { durationPattern.matches(it.trim()) }
-                .let { parts -> if (parts.size > 1) parts.drop(1).firstOrNull() ?: parts.first() else parts.firstOrNull() }
+                .split(" • ").map { it.trim() }
+                .filterNot { durationPattern.matches(it) || it in TYPE_LABELS }
+                .firstOrNull()
                 .orEmpty()
         }
         val album = runs.firstOrNull { pageTypeOf(it) == ALBUM_PAGE }?.get("text").str
@@ -175,6 +225,12 @@ internal object Parsers {
             ARTIST_PAGE, CHANNEL_PAGE -> CollectionKind.Artist
             else -> if (browse["browseId"].str?.startsWith("VL") == true) CollectionKind.Playlist else CollectionKind.Other
         }
+
+    /** 検索結果の「曲 • 3:05」のような、種類を表すだけの文字。アーティスト名と間違えないよう除く。 */
+    private val TYPE_LABELS = setOf(
+        "曲", "動画", "アルバム", "シングル", "EP", "アーティスト", "プレイリスト", "エピソード", "ポッドキャスト",
+        "Song", "Video", "Album", "Single", "Artist", "Playlist", "Episode", "Podcast",
+    )
 
     private val HEADER_KEYS = listOf(
         "musicResponsiveHeaderRenderer",

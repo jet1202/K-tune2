@@ -3,6 +3,13 @@ package com.ktune.shared.player
 import com.ktune.shared.model.Song
 import kotlinx.coroutines.flow.StateFlow
 
+/** キューの最後の曲が終わったときの動作。 */
+enum class EndAction(val label: String) {
+    Stop("停止する"),
+    RepeatQueue("キューを繰り返す"),
+    Autoplay("似た曲を続けて再生"),
+}
+
 data class PlayerState(
     val current: Song? = null,
     val isPlaying: Boolean = false,
@@ -11,9 +18,10 @@ data class PlayerState(
     val durationMs: Long = 0,
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
-    val shuffle: Boolean = false,
     val queue: List<Song> = emptyList(),
     val currentIndex: Int = -1,
+    val repeatOne: Boolean = false,
+    val endAction: EndAction = EndAction.Autoplay,
     val error: String? = null,
 )
 
@@ -21,13 +29,31 @@ data class PlayerState(
 interface PlayerController {
     val state: StateFlow<PlayerState>
 
+    /** キューを入れ替えて再生する。[shuffle] なら曲順を並べ替えてから入れる。 */
     fun playQueue(songs: List<Song>, startIndex: Int = 0, shuffle: Boolean = false)
+
+    /** 今の曲の次に入れる。 */
+    fun playNext(songs: List<Song>)
+
+    /** キューの最後に入れる。 */
     fun addToQueue(songs: List<Song>)
+
     fun togglePlayPause()
     fun next()
     fun previous()
     fun seekTo(positionMs: Long)
     fun skipToIndex(index: Int)
-    fun setShuffle(enabled: Boolean)
+
+    fun moveQueueItem(from: Int, to: Int)
+    fun removeQueueItem(index: Int)
+
+    /** 再生中の曲以外をキューから消す。 */
+    fun clearQueue()
+
+    /** 再生中の曲を先頭にして、残りの曲順を並べ替える。 */
+    fun shuffleQueue()
+
+    fun setRepeatOne(enabled: Boolean)
+    fun setEndAction(action: EndAction)
     fun clearError()
 }

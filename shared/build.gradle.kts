@@ -48,6 +48,7 @@ kotlin {
             api(libs.lifecycle.runtime.compose)
             implementation(libs.coil.compose)
             implementation(libs.coil.network.ktor)
+            implementation(libs.reorderable)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)

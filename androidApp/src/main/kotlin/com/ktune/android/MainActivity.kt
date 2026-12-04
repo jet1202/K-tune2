@@ -18,6 +18,10 @@ import androidx.compose.runtime.setValue
 import com.ktune.android.login.LoginScreen
 import com.ktune.android.playback.AndroidPlayerController
 import com.ktune.shared.ui.KtuneApp
+import com.ktune.shared.ui.PlatformFeatures
+import android.content.Intent
+import android.provider.Settings
+import androidx.mediarouter.app.SystemOutputSwitcherDialogController
 import com.ktune.shared.ui.KtuneDarkColors
 
 class MainActivity : ComponentActivity() {
@@ -34,7 +38,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val app = application as KtuneApplication
-        player = AndroidPlayerController(this)
+        player = AndroidPlayerController(this, app.settings)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -58,6 +62,11 @@ class MainActivity : ComponentActivity() {
                 KtuneApp(
                     youTube = app.youTube,
                     player = player,
+                    pinStore = app.pinStore,
+                    platform = PlatformFeatures(
+                        appVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
+                        openOutputSwitcher = ::openOutputSwitcher,
+                    ),
                     onLoginClick = { showLogin = true },
                     onLogout = {
                         app.sessionStore.clear()
@@ -66,6 +75,13 @@ class MainActivity : ComponentActivity() {
                     },
                 )
             }
+        }
+    }
+
+    /** 再生デバイス（スピーカー・Bluetooth など）の切り替え画面を開く。 */
+    private fun openOutputSwitcher() {
+        if (!SystemOutputSwitcherDialogController.showDialog(this)) {
+            startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
         }
     }
 

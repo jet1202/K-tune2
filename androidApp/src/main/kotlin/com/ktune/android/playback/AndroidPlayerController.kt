@@ -2,17 +2,15 @@ package com.ktune.android.playback
 
 import android.content.ComponentName
 import android.content.Context
-import androidx.core.net.toUri
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.ktune.shared.model.Song
+import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.player.PlayerState
-import com.ktune.shared.youtube.thumbnailUrl as sizedThumbnailUrl
+import com.ktune.shared.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,17 +23,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.random.Random
 
-/** 共通UIの [PlayerController] を、MusicService につながる MediaController で実装する。 */
-class AndroidPlayerController(context: Context) : PlayerController {
+/**
+ * 共通UIの [PlayerController] を、MusicService につながる MediaController で実装する。
+ * 「キューの最後まで再生したら」の設定は [AppSettings] に保存し、似た曲の自動追加は MusicService が行う。
+ */
+class AndroidPlayerController(context: Context, private val settings: AppSettings) : PlayerController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val _state = MutableStateFlow(PlayerState())
+    private val _state = MutableStateFlow(PlayerState(endAction = settings.endAction.value))
     override val state: StateFlow<PlayerState> = _state.asStateFlow()
 
     private var controller: MediaController? = null
     private var progressJob: Job? = null
-    private var pending: (MediaController.() -> Unit)? = null
+    private val pending = mutableListOf<MediaController.() -> Unit>()
     private var lastError: String? = null
 
     private val listener = object : Player.Listener {
@@ -53,35 +53,59 @@ class AndroidPlayerController(context: Context) : PlayerController {
             val c = MediaController.Builder(context, token).buildAsync().await()
             c.addListener(listener)
             controller = c
-            pending?.invoke(c)
-            pending = null
+            applyRepeatMode(c, repeatOne = c.repeatMode == Player.REPEAT_MODE_ONE)
+            pending.forEach { it(c) }
+            pending.clear()
             refresh()
         }
+        scope.launch { settings.endAction.collect { refresh() } }
     }
 
     private fun withController(action: MediaController.() -> Unit) {
-        controller?.action() ?: run { pending = action }
+        controller?.action() ?: pending.add(action)
     }
 
     override fun playQueue(songs: List<Song>, startIndex: Int, shuffle: Boolean) {
         if (songs.isEmpty()) return
         lastError = null
+        val ordered = if (shuffle) songs.shuffled() else songs
+        val start = if (shuffle) 0 else startIndex.coerceIn(songs.indices)
         withController {
-            val start = if (shuffle) Random.nextInt(songs.size) else startIndex.coerceIn(songs.indices)
-            shuffleModeEnabled = shuffle
-            setMediaItems(songs.map { it.toMediaItem() }, start, 0L)
+            shuffleModeEnabled = false
+            setMediaItems(ordered.map { it.toMediaItem() }, start, 0L)
             prepare()
             play()
         }
     }
 
+    override fun playNext(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        withController {
+            if (mediaItemCount == 0) {
+                setMediaItems(songs.map { it.toMediaItem() })
+                prepare()
+                play()
+            } else {
+                addMediaItems(currentMediaItemIndex + 1, songs.map { it.toMediaItem() })
+            }
+        }
+    }
+
     override fun addToQueue(songs: List<Song>) {
         if (songs.isEmpty()) return
-        withController { addMediaItems(songs.map { it.toMediaItem() }) }
+        withController {
+            val wasEmpty = mediaItemCount == 0
+            addMediaItems(songs.map { it.toMediaItem() })
+            if (wasEmpty) {
+                prepare()
+                play()
+            }
+        }
     }
 
     override fun togglePlayPause() = withController {
         if (playbackState == Player.STATE_IDLE) prepare()
+        if (playbackState == Player.STATE_ENDED) seekTo(currentMediaItemIndex, 0L)
         if (isPlaying) pause() else play()
     }
 
@@ -98,7 +122,48 @@ class AndroidPlayerController(context: Context) : PlayerController {
         }
     }
 
-    override fun setShuffle(enabled: Boolean) = withController { shuffleModeEnabled = enabled }
+    override fun moveQueueItem(from: Int, to: Int) = withController {
+        if (from in 0 until mediaItemCount && to in 0 until mediaItemCount && from != to) moveMediaItem(from, to)
+    }
+
+    override fun removeQueueItem(index: Int) = withController {
+        if (index in 0 until mediaItemCount && index != currentMediaItemIndex) removeMediaItem(index)
+    }
+
+    override fun clearQueue() = withController {
+        val current = currentMediaItemIndex
+        if (mediaItemCount == 0) return@withController
+        // 再生中の曲だけを残す
+        if (current + 1 < mediaItemCount) removeMediaItems(current + 1, mediaItemCount)
+        if (current > 0) removeMediaItems(0, current)
+    }
+
+    override fun shuffleQueue() = withController {
+        val count = mediaItemCount
+        if (count < 2) return@withController
+        val current = currentMediaItemIndex
+        // 再生中の曲を先頭に移し、残りを並べ替えて入れ直す（再生は止めない）
+        if (current != 0) moveMediaItem(current, 0)
+        val rest = (1 until count).map { getMediaItemAt(it) }.shuffled()
+        removeMediaItems(1, count)
+        addMediaItems(rest)
+    }
+
+    override fun setRepeatOne(enabled: Boolean) = withController { applyRepeatMode(this, enabled) }
+
+    override fun setEndAction(action: EndAction) {
+        settings.setEndAction(action)
+        withController { applyRepeatMode(this, repeatOne = repeatMode == Player.REPEAT_MODE_ONE) }
+    }
+
+    /** 1曲リピートと「キューを繰り返す」を、Media3 のリピートモードに対応させる。 */
+    private fun applyRepeatMode(c: MediaController, repeatOne: Boolean) {
+        c.repeatMode = when {
+            repeatOne -> Player.REPEAT_MODE_ONE
+            settings.endAction.value == EndAction.RepeatQueue -> Player.REPEAT_MODE_ALL
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
 
     override fun clearError() {
         lastError = null
@@ -106,7 +171,10 @@ class AndroidPlayerController(context: Context) : PlayerController {
     }
 
     private fun refresh() {
-        val c = controller ?: return
+        val c = controller ?: run {
+            _state.value = _state.value.copy(endAction = settings.endAction.value)
+            return
+        }
         val queue = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
         _state.value = PlayerState(
             current = c.currentMediaItem?.toSong(),
@@ -116,9 +184,10 @@ class AndroidPlayerController(context: Context) : PlayerController {
             durationMs = c.duration.takeIf { it > 0 } ?: 0,
             hasNext = c.hasNextMediaItem(),
             hasPrevious = c.hasPreviousMediaItem(),
-            shuffle = c.shuffleModeEnabled,
             queue = queue,
             currentIndex = c.currentMediaItemIndex,
+            repeatOne = c.repeatMode == Player.REPEAT_MODE_ONE,
+            endAction = settings.endAction.value,
             error = lastError,
         )
         updateProgressPolling(c.isPlaying)
@@ -151,30 +220,3 @@ class AndroidPlayerController(context: Context) : PlayerController {
         scope.cancel()
     }
 }
-
-private const val EXTRA_DURATION = "ktune.duration"
-
-private fun Song.toMediaItem(): MediaItem =
-    MediaItem.Builder()
-        .setMediaId(videoId)
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artists)
-                .setAlbumTitle(album)
-                .setArtworkUri(sizedThumbnailUrl(thumbnailUrl, 544)?.toUri())
-                .setExtras(android.os.Bundle().apply { putString(EXTRA_DURATION, durationText) })
-                .build(),
-        )
-        .build()
-        .withPlaybackUri()
-
-private fun MediaItem.toSong(): Song =
-    Song(
-        videoId = mediaId,
-        title = mediaMetadata.title?.toString().orEmpty(),
-        artists = mediaMetadata.artist?.toString().orEmpty(),
-        album = mediaMetadata.albumTitle?.toString(),
-        durationText = mediaMetadata.extras?.getString(EXTRA_DURATION),
-        thumbnailUrl = mediaMetadata.artworkUri?.toString(),
-    )

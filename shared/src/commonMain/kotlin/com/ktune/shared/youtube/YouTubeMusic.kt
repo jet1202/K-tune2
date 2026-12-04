@@ -111,6 +111,26 @@ class YouTubeMusic(
             innerTube.browse(client, continuation = continuation, setLogin = isLoggedIn).json(),
         )
 
+    /** プレイリストの残り（まだ読み込んでいない部分）をすべて取得する。 */
+    suspend fun collectionRest(continuation: String?, maxPages: Int = 30): List<Song> {
+        val songs = mutableListOf<Song>()
+        var token = continuation
+        var pages = 0
+        while (token != null && pages++ < maxPages) {
+            val (more, next) = collectionMore(token)
+            songs += more
+            token = next
+        }
+        return songs
+    }
+
+    suspend fun search(query: String): List<HomeSection> =
+        Parsers.search(innerTube.search(client, query = query, setLogin = isLoggedIn).json())
+
+    suspend fun searchSuggestions(input: String): List<String> =
+        if (input.isBlank()) emptyList()
+        else Parsers.searchSuggestions(innerTube.getSearchSuggestions(client, input).json())
+
     /** 1曲から始まる「ラジオ」の再生キュー。 */
     suspend fun radio(videoId: String): List<Song> =
         Parsers.watchQueue(innerTube.next(client, videoId = videoId, playlistId = "RDAMVM$videoId").json())
