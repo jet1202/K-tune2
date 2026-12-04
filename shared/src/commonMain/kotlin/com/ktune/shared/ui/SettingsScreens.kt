@@ -1,5 +1,27 @@
 package com.ktune.shared.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.LinearScale
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
+import com.ktune.shared.settings.AccentColor
+import com.ktune.shared.settings.ThemeMode
+
+import com.ktune.shared.session.SavedAccount
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.items
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,31 +86,60 @@ import kotlin.math.roundToInt
 /** 「アカウントの管理」画面。 */
 @Composable
 fun AccountScreen(
-    isLoggedIn: Boolean,
-    account: AccountInfo?,
+    accounts: List<SavedAccount>,
+    activeId: String?,
+    onSwitch: (String) -> Unit,
     onAddAccount: () -> Unit,
-    onLogout: () -> Unit,
+    onLogout: (String) -> Unit,
     contentPadding: PaddingValues,
 ) {
+    var confirmLogout by remember { mutableStateOf<SavedAccount?>(null) }
+    // 使用中のアカウントを先頭に
+    val ordered = accounts.sortedBy { if (it.id == activeId) 0 else 1 }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        if (isLoggedIn) {
+        if (accounts.isEmpty()) {
             item {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AccountAvatar(account, 56.dp)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(account?.name ?: "ログイン中", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        account?.email?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        Text("使用中", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                HorizontalDivider()
+                Text(
+                    "ログインしていません。ログインすると、ライブラリや自分向けのおすすめが使えます。",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
             }
         }
-        item { SettingsRow("アカウントを追加", icon = Icons.Default.PersonAdd, onClick = onAddAccount) }
-        if (isLoggedIn) {
-            item { SettingsRow("ログアウト", icon = Icons.AutoMirrored.Filled.Logout, onClick = onLogout) }
+        items(ordered, key = { it.id }) { saved ->
+            val active = saved.id == activeId
+            Row(
+                Modifier.fillMaxWidth().clickable(enabled = !active) { onSwitch(saved.id) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AccountAvatar(saved.info, if (active) 56.dp else 44.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(saved.info?.name ?: "アカウント", style = MaterialTheme.typography.titleMedium, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                    saved.info?.email?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+                    Text(
+                        if (active) "使用中" else "タップして切り替え",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { confirmLogout = saved }) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "ログアウト")
+                }
+            }
         }
+        if (accounts.isNotEmpty()) item { HorizontalDivider() }
+        item { SettingsRow("アカウントを追加", icon = Icons.Default.PersonAdd, onClick = onAddAccount) }
+    }
+
+    confirmLogout?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirmLogout = null },
+            title = { Text("${target.info?.name ?: "このアカウント"} からログアウトしますか？") },
+            text = { Text("このアプリに保存したログイン情報を消します。ダウンロードした曲やアプリ内のプレイリストは消えません。") },
+            confirmButton = { TextButton(onClick = { confirmLogout = null; onLogout(target.id) }) { Text("ログアウト") } },
+            dismissButton = { TextButton(onClick = { confirmLogout = null }) { Text("キャンセル") } },
+        )
     }
 }
 
@@ -107,6 +158,9 @@ fun SettingsScreen(
     var picking by remember { mutableStateOf<QualityTarget?>(null) }
     var confirmDeleteDownloads by remember { mutableStateOf(false) }
     var pickingSeek by remember { mutableStateOf<Boolean?>(null) } // true: 早送り, false: 巻き戻し
+    var pickingTheme by remember { mutableStateOf(false) }
+    var pickingColor by remember { mutableStateOf<ColorTarget?>(null) }
+    val dark = settings.isDarkTheme()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item { SettingsHeader("音質") }
@@ -182,6 +236,30 @@ fun SettingsScreen(
             }
         }
 
+        item { SettingsHeader("テーマ") }
+        item {
+            SettingsRow("テーマ", summary = settings.themeMode.label, icon = Icons.Default.Contrast, onClick = { pickingTheme = true })
+        }
+        item {
+            SettingsRow(
+                "ハイライトカラー",
+                summary = settings.accentColor.label,
+                icon = Icons.Default.Palette,
+                onClick = { pickingColor = ColorTarget.Accent },
+                trailing = { ColorDot(settings.accentColor.color(dark), selected = false) },
+            )
+        }
+        item {
+            val seek = settings.seekBarColor
+            SettingsRow(
+                "シークバーの色",
+                summary = seek?.label ?: "ハイライトカラーと同じ",
+                icon = Icons.Default.LinearScale,
+                onClick = { pickingColor = ColorTarget.SeekBar },
+                trailing = { ColorDot((seek ?: settings.accentColor).color(dark), selected = false) },
+            )
+        }
+
         item { SettingsHeader("再生画面") }
         item {
             SettingsRow(
@@ -242,6 +320,102 @@ fun SettingsScreen(
         )
     }
     pickingSeek?.let { forward -> SeekSecondsDialog(forward, settings, onChange, onDismiss = { pickingSeek = null }) }
+    if (pickingTheme) {
+        AlertDialog(
+            onDismissRequest = { pickingTheme = false },
+            title = { Text("テーマ") },
+            text = {
+                Column {
+                    ThemeMode.entries.forEach { mode ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onChange { it.copy(themeMode = mode) }; pickingTheme = false }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = settings.themeMode == mode, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pickingTheme = false }) { Text("閉じる") } },
+        )
+    }
+    pickingColor?.let { target ->
+        ColorPickerDialog(
+            title = if (target == ColorTarget.Accent) "ハイライトカラー" else "シークバーの色",
+            selected = if (target == ColorTarget.Accent) settings.accentColor else settings.seekBarColor,
+            dark = dark,
+            // シークバーは「ハイライトカラーと同じ」も選べる
+            sameAsAccent = if (target == ColorTarget.SeekBar) settings.accentColor else null,
+            onPick = { color ->
+                onChange { if (target == ColorTarget.Accent) it.copy(accentColor = color ?: it.accentColor) else it.copy(seekBarColor = color) }
+                pickingColor = null
+            },
+            onDismiss = { pickingColor = null },
+        )
+    }
+}
+
+private enum class ColorTarget { Accent, SeekBar }
+
+@Composable
+private fun ColorDot(color: Color, selected: Boolean, size: Dp = 24.dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(size).clip(CircleShape).background(color)
+            .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = if (color.luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(size / 2))
+    }
+}
+
+/** 色を丸いボタンで並べて選ぶダイアログ。[sameAsAccent] があれば「ハイライトカラーと同じ」も出す。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColorPickerDialog(
+    title: String,
+    selected: AccentColor?,
+    dark: Boolean,
+    sameAsAccent: AccentColor?,
+    onPick: (AccentColor?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                if (sameAsAccent != null) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(null) }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selected == null, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text("ハイライトカラーと同じ", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        ColorDot(sameAsAccent.color(dark), selected = false)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AccentColor.entries.forEach { c ->
+                        Column(
+                            Modifier.width(56.dp).clickable { onPick(c) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            ColorDot(c.color(dark), selected = selected == c, size = 44.dp)
+                            Text(c.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
+    )
 }
 
 @Composable

@@ -3,6 +3,9 @@ package com.ktune.shared.youtube
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.AuthSession
 import com.ktune.shared.model.CollectionPage
+import com.ktune.shared.model.CommentPage
+import com.ktune.shared.lyrics.LrcLib
+import com.ktune.shared.lyrics.Lyrics
 import com.ktune.shared.model.HomeSection
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.ResolvedStream
@@ -135,6 +138,46 @@ class YouTubeMusic(
     /** 1曲から始まる「ラジオ」の再生キュー。 */
     suspend fun radio(videoId: String): List<Song> =
         Parsers.watchQueue(innerTube.next(client, videoId = videoId, playlistId = "RDAMVM$videoId").json())
+
+    // ---------- 歌詞 ----------
+
+    private val lrcLib = LrcLib(httpClient)
+    private val lyricsCache = mutableMapOf<String, Lyrics?>()
+    private val lyricsMutex = Mutex()
+
+    /**
+     * 曲の歌詞。再生位置に合わせて流せる同期歌詞（LRCLIB）を優先し、
+     * なければ YouTube Music の歌詞を使う。見つからなければ null。
+     */
+    suspend fun lyrics(song: Song): Lyrics? {
+        lyricsMutex.withLock { if (song.videoId in lyricsCache) return lyricsCache[song.videoId] }
+        val fromLrcLib = runCatching { lrcLib.find(song) }.getOrNull()
+        val result = if (fromLrcLib?.synced == true) {
+            fromLrcLib
+        } else {
+            runCatching { youTubeMusicLyrics(song.videoId) }.getOrNull() ?: fromLrcLib
+        }
+        lyricsMutex.withLock { lyricsCache[song.videoId] = result }
+        return result
+    }
+
+    private suspend fun youTubeMusicLyrics(videoId: String): Lyrics? {
+        val next = innerTube.next(client, videoId = videoId).json()
+        val browseId = ExtraParsers.lyricsBrowseId(next) ?: return null
+        return ExtraParsers.lyrics(innerTube.browse(client, browseId = browseId, setLogin = isLoggedIn).json())
+    }
+
+    // ---------- コメント ----------
+
+    /** 曲（動画）のコメントの最初のページ。コメントがオフなら空。 */
+    suspend fun comments(videoId: String): CommentPage {
+        val page = innerTube.next(YouTubeClient.WEB, videoId = videoId).json()
+        val token = ExtraParsers.commentsToken(page) ?: return CommentPage(emptyList(), null)
+        return moreComments(token)
+    }
+
+    suspend fun moreComments(continuation: String): CommentPage =
+        ExtraParsers.comments(innerTube.next(YouTubeClient.WEB, continuation = continuation).json())
 
     // ---------- 再生URLの解決 ----------
 

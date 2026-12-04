@@ -50,6 +50,7 @@ data class CollectionPage(
     val continuation: String?,
 )
 
+@Serializable
 data class AccountInfo(
     val name: String,
     val email: String?,
@@ -57,6 +58,7 @@ data class AccountInfo(
 )
 
 /** ログイン情報。WebViewから取り出したCookieなど。 */
+@Serializable
 data class AuthSession(
     val cookie: String,
     val visitorData: String?,
@@ -83,4 +85,25 @@ data class ResolvedStream(
     val sampleRate: Int? = null,
     /** 取得に使ったクライアント（WEB_REMIX など）。 */
     val clientName: String? = null,
+)
+
+/** YouTube のコメント1件。 */
+data class Comment(
+    val id: String,
+    val author: String,
+    val authorPhotoUrl: String?,
+    val text: String,
+    val publishedTime: String,
+    val likeCount: String?,
+    val replyCount: String?,
+    val isPinned: Boolean,
+    val isCreator: Boolean,
+)
+
+data class CommentPage(
+    val comments: List<Comment>,
+    /** 続きを読み込むためのトークン。最後まで読んだら null。 */
+    val continuation: String?,
+    /** 「コメント 1,234 件」などの表示。 */
+    val countText: String? = null,
 )

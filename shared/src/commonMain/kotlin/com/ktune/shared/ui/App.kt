@@ -1,11 +1,15 @@
 package com.ktune.shared.ui
 
+import com.ktune.shared.session.AccountStore
+import com.ktune.shared.session.SavedAccount
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -38,7 +42,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -92,16 +95,6 @@ private sealed interface Route {
     data class LocalPlaylist(val id: String) : Route
 }
 
-val KtuneDarkColors: ColorScheme = darkColorScheme(
-    primary = Color(0xFFFF5C7A),
-    onPrimary = Color(0xFF1A0008),
-    primaryContainer = Color(0xFF5C1426),
-    secondaryContainer = Color(0xFF3A2A2E),
-    background = Color(0xFF0E0E10),
-    surface = Color(0xFF0E0E10),
-    surfaceVariant = Color(0xFF26262B),
-    surfaceContainer = Color(0xFF18181B),
-)
 
 /** プラットフォームごとの機能。無いものは null。 */
 class PlatformFeatures(
@@ -128,12 +121,12 @@ fun KtuneApp(
     pinStore: PinStore,
     settings: AppSettings,
     playlistStore: LocalPlaylistStore,
+    accountStore: AccountStore,
     onLoginClick: () -> Unit,
-    onLogout: () -> Unit,
     platform: PlatformFeatures = PlatformFeatures(),
-    colorScheme: ColorScheme = KtuneDarkColors,
 ) {
-    MaterialTheme(colorScheme = colorScheme) {
+    val themeSettings by settings.state.collectAsState()
+    KtuneTheme(themeSettings) {
         val session by youTube.session.collectAsState()
         val playerState by player.state.collectAsState()
         val pins by pinStore.pins.collectAsState()
@@ -157,6 +150,13 @@ fun KtuneApp(
         val (home, retryHome) = rememberLoad(session) { youTube.home() }
         val (library, retryLibrary) = rememberLoad(session) { if (session != null) youTube.libraryPlaylists() else emptyList() }
         val (account, _) = rememberLoad(session) { youTube.account() }
+        val savedAccounts by accountStore.accounts.collectAsState()
+        val activeAccountId by accountStore.activeId.collectAsState()
+        // 名前やアイコンを取得できたら、アカウントの一覧に保存しておく
+        LaunchedEffect(account, activeAccountId) {
+            val info = (account as? Load.Ready)?.value ?: return@LaunchedEffect
+            activeAccountId?.let { accountStore.updateInfo(it, info) }
+        }
 
         // プレイリストの全曲（まだ読み込んでいない続きも含む）。何度も取りに行かないよう覚えておく
         val fullLists = remember { mutableStateMapOf<String, Deferred<List<Song>>>() }
@@ -170,6 +170,24 @@ fun KtuneApp(
 
         fun toast(message: String) {
             scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(message) }
+        }
+
+        fun switchAccount(id: String) {
+            if (id == activeAccountId) return
+            val target = accountStore.switchTo(id) ?: return
+            youTube.applySession(target.session)
+            stack.clear()
+            toast("${target.info?.name ?: "アカウント"} に切り替えました")
+        }
+
+        fun removeAccount(id: String) {
+            val wasActive = id == activeAccountId
+            val next = accountStore.remove(id)
+            if (wasActive) {
+                youTube.applySession(next?.session)
+                stack.clear()
+            }
+            toast(if (wasActive && next != null) "ログアウトし、${next.info?.name ?: "別のアカウント"} に切り替えました" else "ログアウトしました")
         }
 
         val songActions = remember(player) {
@@ -364,10 +382,11 @@ fun KtuneApp(
                                 }
                             }
                             Route.Account -> AccountScreen(
-                                isLoggedIn = session != null,
-                                account = (account as? Load.Ready)?.value,
+                                accounts = savedAccounts,
+                                activeId = activeAccountId,
+                                onSwitch = ::switchAccount,
                                 onAddAccount = onLoginClick,
-                                onLogout = { onLogout(); stack.clear(); toast("ログアウトしました") },
+                                onLogout = ::removeAccount,
                                 contentPadding = listPadding,
                             )
                             Route.Settings -> SettingsScreen(
@@ -400,6 +419,8 @@ fun KtuneApp(
                                     accountButton = {
                                         AccountMenu(
                                             account = (account as? Load.Ready)?.value,
+                                            otherAccounts = savedAccounts.filter { it.id != activeAccountId },
+                                            onSwitch = ::switchAccount,
                                             onAddAccount = onLoginClick,
                                             onManage = { stack += Route.Account },
                                             onSettings = { stack += Route.Settings },
@@ -451,6 +472,9 @@ fun KtuneApp(
                         settings = appSettings,
                         details = platform.playbackDetails,
                         equalizer = platform.equalizer,
+                        loadLyrics = youTube::lyrics,
+                        loadComments = youTube::comments,
+                        loadMoreComments = youTube::moreComments,
                     )
                 }
 
@@ -552,6 +576,8 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
 @Composable
 private fun AccountMenu(
     account: com.ktune.shared.model.AccountInfo?,
+    otherAccounts: List<SavedAccount>,
+    onSwitch: (String) -> Unit,
     onAddAccount: () -> Unit,
     onManage: () -> Unit,
     onSettings: () -> Unit,
@@ -560,6 +586,22 @@ private fun AccountMenu(
     Box {
         AccountButton(account, onClick = { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            // ほかのアカウントへの切り替え
+            otherAccounts.forEach { other ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(other.info?.name ?: "アカウント", maxLines = 1)
+                            other.info?.email?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
+                    },
+                    leadingIcon = { AccountAvatar(other.info, 28.dp) },
+                    onClick = { open = false; onSwitch(other.id) },
+                )
+            }
+            if (otherAccounts.isNotEmpty()) HorizontalDivider()
             DropdownMenuItem(
                 text = { Text("アカウントを追加") },
                 leadingIcon = { Icon(Icons.Default.PersonAdd, null) },

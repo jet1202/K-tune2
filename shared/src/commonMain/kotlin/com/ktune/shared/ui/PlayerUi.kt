@@ -47,6 +47,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,6 +66,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.model.Song
+import com.ktune.shared.model.CommentPage
+import com.ktune.shared.lyrics.Lyrics
+import androidx.compose.material.icons.automirrored.outlined.Comment
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.player.PlayerState
@@ -96,7 +101,11 @@ fun MiniPlayer(state: PlayerState, controller: PlayerController, onExpand: () ->
     Surface(tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
         Column {
             val progress = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f
-            LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(2.dp))
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                color = LocalSeekBarColor.current.takeOrElse { MaterialTheme.colorScheme.primary },
+            )
             Row(
                 Modifier.fillMaxWidth().clickable(onClick = onExpand).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -147,7 +156,7 @@ private fun PlayPauseButton(state: PlayerState, controller: PlayerController, sm
     }
 }
 
-private enum class NowPlayingPanel { Artwork, Details, Lyrics, Queue }
+private enum class NowPlayingPanel { Artwork, Details, Lyrics, Comments, Queue }
 
 /** 全画面の「再生中」画面。 */
 @Composable
@@ -160,6 +169,9 @@ fun NowPlayingScreen(
     settings: Settings = Settings(),
     details: StateFlow<PlaybackDetails?>? = null,
     equalizer: EqualizerInfo? = null,
+    loadLyrics: (suspend (Song) -> Lyrics?)? = null,
+    loadComments: (suspend (String) -> CommentPage)? = null,
+    loadMoreComments: (suspend (String) -> CommentPage)? = null,
 ) {
     val song = state.current ?: return
     var panel by remember { mutableStateOf(NowPlayingPanel.Artwork) }
@@ -180,6 +192,7 @@ fun NowPlayingScreen(
                         NowPlayingPanel.Artwork -> "再生中"
                         NowPlayingPanel.Details -> "詳細"
                         NowPlayingPanel.Lyrics -> "歌詞"
+                        NowPlayingPanel.Comments -> "コメント"
                         NowPlayingPanel.Queue -> "再生キュー"
                     },
                     modifier = Modifier.weight(1f),
@@ -194,11 +207,12 @@ fun NowPlayingScreen(
                         val d = details?.collectAsState()?.value
                         DetailsPanel(song, d?.takeIf { it.videoId == song.videoId }, settings, equalizer)
                     }
-                    NowPlayingPanel.Lyrics -> Text(
-                        "歌詞の表示は今後のアップデートで対応予定です",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                    NowPlayingPanel.Lyrics ->
+                        if (loadLyrics != null) LyricsPanel(song, state.positionMs, controller::seekTo, loadLyrics)
+                        else Text("この環境では歌詞を表示できません", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    NowPlayingPanel.Comments ->
+                        if (loadComments != null && loadMoreComments != null) CommentsPanel(song.videoId, loadComments, loadMoreComments)
+                        else Text("この環境ではコメントを表示できません", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     NowPlayingPanel.Artwork -> Artwork(
                         song.thumbnailUrl,
                         320.dp,
@@ -264,10 +278,11 @@ fun NowPlayingScreen(
             // 下部オプション
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 BottomOption("詳細", Icons.Outlined.Info, panel == NowPlayingPanel.Details) { toggle(NowPlayingPanel.Details) }
-                BottomOption("歌詞", Icons.Default.Lyrics, panel == NowPlayingPanel.Lyrics) { toggle(NowPlayingPanel.Lyrics) }
+                BottomOption("コメント", Icons.AutoMirrored.Outlined.Comment, panel == NowPlayingPanel.Comments) { toggle(NowPlayingPanel.Comments) }
                 BottomOption("再生デバイス", Icons.Default.Speaker, false) {
                     onOutputDevice?.invoke() ?: onMessage("この環境では再生デバイスを選べません")
                 }
+                BottomOption("歌詞", Icons.Default.Lyrics, panel == NowPlayingPanel.Lyrics) { toggle(NowPlayingPanel.Lyrics) }
                 BottomOption("再生キュー", Icons.AutoMirrored.Filled.QueueMusic, panel == NowPlayingPanel.Queue) { toggle(NowPlayingPanel.Queue) }
             }
         }
@@ -414,6 +429,9 @@ private fun SeekBar(state: PlayerState, controller: PlayerController) {
             dragging = null
         },
         enabled = state.durationMs > 0,
+        colors = LocalSeekBarColor.current.takeOrElse { MaterialTheme.colorScheme.primary }.let { c ->
+            SliderDefaults.colors(thumbColor = c, activeTrackColor = c, inactiveTrackColor = c.copy(alpha = 0.24f))
+        },
     )
     Row(Modifier.fillMaxWidth()) {
         val shown = dragging?.let { (it * duration).toLong() } ?: state.positionMs

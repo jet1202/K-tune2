@@ -17,6 +17,29 @@ enum class StreamQuality(val label: String, val description: String) {
     Low("低音質", "通信量を節約"),
 }
 
+/** 画面の明るさ。 */
+@Serializable
+enum class ThemeMode(val label: String) {
+    System("システムの設定に従う"),
+    Dark("ダーク"),
+    Light("ライト"),
+}
+
+/** ハイライトやシークバーに使える色。暗い背景用と明るい背景用で少し濃さを変える。 */
+@Serializable
+enum class AccentColor(val label: String, val onDark: Long, val onLight: Long) {
+    Pink("ピンク", 0xFFFF5C7A, 0xFFD81B4A),
+    Red("レッド", 0xFFFF5252, 0xFFD32F2F),
+    Orange("オレンジ", 0xFFFF9E40, 0xFFE65100),
+    Yellow("イエロー", 0xFFFFD54F, 0xFFB28704),
+    Green("グリーン", 0xFF66D17A, 0xFF2E7D32),
+    Teal("ティール", 0xFF4DD0C4, 0xFF00796B),
+    Blue("ブルー", 0xFF64B5F6, 0xFF1565C0),
+    Indigo("インディゴ", 0xFF8C9EFF, 0xFF3949AB),
+    Purple("パープル", 0xFFC792EA, 0xFF7B1FA2),
+    Gray("グレー", 0xFFBDBDBD, 0xFF616161),
+}
+
 /** アプリの設定。画面と再生サービスの両方から読む。 */
 @Serializable
 data class Settings(
@@ -41,6 +64,12 @@ data class Settings(
     val seekForwardSeconds: Int = 10,
     /** Wi-Fi など従量制でない回線のときだけダウンロードする。 */
     val downloadWifiOnly: Boolean = true,
+    /** 画面の明るさ。これまでの見た目に合わせて、最初はダーク。 */
+    val themeMode: ThemeMode = ThemeMode.Dark,
+    /** ボタンや選択中の項目などに使う色。 */
+    val accentColor: AccentColor = AccentColor.Pink,
+    /** 再生位置のバーの色。null ならハイライトカラーと同じ。 */
+    val seekBarColor: AccentColor? = null,
 )
 
 /** 巻き戻し・早送りの秒数として選べる値。 */

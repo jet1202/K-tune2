@@ -9,6 +9,7 @@ import com.ktune.android.session.PrefsPlayerConfigRepository
 import com.ktune.android.session.PrefsKeyValueStore
 import com.ktune.android.session.PrefsSessionStore
 import com.ktune.shared.player.PlaybackDetails
+import com.ktune.shared.session.AccountStore
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.storage.PinStore
 import com.ktune.shared.storage.LocalPlaylistStore
@@ -18,7 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class KtuneApplication : Application() {
     lateinit var youTube: YouTubeMusic
         private set
-    lateinit var sessionStore: PrefsSessionStore
+    lateinit var accountStore: AccountStore
         private set
     lateinit var settings: AppSettings
         private set
@@ -36,7 +37,10 @@ class KtuneApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        sessionStore = PrefsSessionStore(this)
+        // v0.5 までの1つだけのログインを、複数アカウントの保存先に移す
+        val legacy = PrefsSessionStore(this)
+        accountStore = AccountStore(PrefsKeyValueStore(this, "accounts"), legacySession = legacy.load())
+        legacy.clear()
         val store = PrefsKeyValueStore(this)
         settings = AppSettings(store)
         pinStore = PinStore(store)
@@ -49,7 +53,7 @@ class KtuneApplication : Application() {
                     val s = settings.state.value
                     if (isUnmeteredNetwork()) s.qualityWifi else s.qualityMobile
                 }
-                applySession(sessionStore.load())
+                applySession(accountStore.active?.session)
             }
         audioEffects = AudioEffects(this, settings)
         downloads = AppDownloads(this, youTube, settings)

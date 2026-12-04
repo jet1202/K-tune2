@@ -3,6 +3,7 @@ package com.ktune.android.playback
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -13,6 +14,10 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -33,6 +38,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** バックグラウンド再生と通知・ロック画面の操作を担当するサービス。 */
 @UnstableApi
@@ -45,16 +52,48 @@ class MusicService : MediaSessionService() {
         val app = application as KtuneApplication
         val youTube = app.youTube
         val channels = ChannelAudioProcessor()
-        // モノラル・左右のバランスの処理を、音声の出力の手前に入れる
+        val gain = GainAudioProcessor().apply { enabled = app.settings.state.value.normalizeVolume }
+        // ダウンロード済みの曲は、ダウンロードしたときの音源の情報を使う（通信しない）
+        val streamInfo: suspend (String) -> ResolvedStream? = { id ->
+            if (app.downloads.isDownloaded(id)) app.downloads.storedStream(id)
+            else runCatching { youTube.resolveStream(id) }.getOrNull()
+        }
+        // 再生の準備のときに取得済みなので、たいていはすぐ返る。
+        // 取得できていなければ、曲の出だしを待たせてでも先に調べる
+        val loudnessOf: (String) -> Double? = { id ->
+            runBlocking { withTimeoutOrNull(5_000) { streamInfo(id) } }?.loudnessDb
+        }
+        // 正規化 → モノラル・左右のバランス の順に、音声の出力の手前で処理する
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink = DefaultAudioSink.Builder(context)
-                .setAudioProcessors(arrayOf(channels))
+                .setAudioProcessors(arrayOf(gain, channels))
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                 .build()
+
+            override fun buildAudioRenderers(
+                context: Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                audioSink: AudioSink,
+                eventHandler: Handler,
+                eventListener: AudioRendererEventListener,
+                out: ArrayList<Renderer>,
+            ) {
+                super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out)
+                // 標準の音声レンダラーを、曲の切れ目で正規化の量を切り替えるものに差し替える
+                val index = out.indexOfFirst { it.javaClass == MediaCodecAudioRenderer::class.java }
+                if (index >= 0) {
+                    out[index] = NormalizingAudioRenderer(
+                        context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback,
+                        eventHandler, eventListener, audioSink, gain, loudnessOf,
+                    )
+                }
+            }
         }
         val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(SongDataSource.Factory(youTube, app.downloads)))
@@ -79,20 +118,16 @@ class MusicService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
-        // イコライザー・音量の正規化と同じ音声セッションで再生する
+        // イコライザーと同じ音声セッションで再生する
         player.audioSessionId = app.audioEffects.audioSessionId
         player.addListener(NextTrackPreloader(player, youTube, app.downloads::isDownloaded))
-        // ダウンロード済みの曲は、ダウンロードしたときの音源の情報を使う（通信しない）
-        val streamInfo: suspend (String) -> ResolvedStream? = { id ->
-            if (app.downloads.isDownloaded(id)) app.downloads.storedStream(id)
-            else runCatching { youTube.resolveStream(id) }.getOrNull()
-        }
-        val normalizer = VolumeNormalizer(player, streamInfo, app.downloads::isDownloaded, app.audioEffects, app.playbackDetails, scope)
+        val normalizer = VolumeNormalizer(player, streamInfo, app.downloads::isDownloaded, app.settings, app.playbackDetails, scope)
         player.addListener(normalizer)
         scope.launch {
             app.settings.state.collect { s ->
                 channels.mono = s.mono
                 channels.balance = s.balance
+                gain.enabled = s.normalizeVolume
                 normalizer.apply()
             }
         }
@@ -204,14 +239,13 @@ private class Autoplay(
 }
 
 /**
- * 曲が変わるたびに、その曲の大きさに合わせて音量をそろえる。
- * あわせて、再生中の曲の音声の情報（音質・正規化の量など）を [details] に書く。
+ * 再生中の曲の音声の情報（音質・正規化の量など）を [details] に書く。
  */
 private class VolumeNormalizer(
     private val player: Player,
     private val streamInfo: suspend (String) -> ResolvedStream?,
     private val isDownloaded: (String) -> Boolean,
-    private val effects: AudioEffects,
+    private val settings: AppSettings,
     private val details: MutableStateFlow<PlaybackDetails?>,
     private val scope: CoroutineScope,
 ) : Player.Listener {
@@ -230,8 +264,8 @@ private class VolumeNormalizer(
             // 再生URLの取得時に一緒に届く値。たいていは取得済みなので通信は起きない
             val stream = streamInfo(videoId)
             if (player.currentMediaItem?.mediaId != videoId) return@launch
-            val result = effects.normalize(stream?.loudnessDb)
-            player.volume = result.volume
+            // 音量そのものは GainAudioProcessor が曲の頭から変える。ここでは表示用に量を求める
+            val result = Normalization.of(settings.state.value.normalizeVolume, stream?.loudnessDb)
             details.update {
                 (it?.takeIf { d -> d.videoId == videoId } ?: PlaybackDetails(videoId))
                     .copy(stream = stream ?: it?.stream, gainDb = result.gainDb, gainLimited = result.limited, offline = isDownloaded(videoId))

@@ -3,14 +3,12 @@ package com.ktune.android
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
-import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,7 +20,10 @@ import com.ktune.shared.ui.PlatformFeatures
 import android.content.Intent
 import android.provider.Settings
 import androidx.mediarouter.app.SystemOutputSwitcherDialogController
-import com.ktune.shared.ui.KtuneDarkColors
+import com.ktune.shared.ui.KtuneTheme
+import com.ktune.shared.ui.isDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: AndroidPlayerController
@@ -45,13 +46,22 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val appSettings by app.settings.state.collectAsState()
+            val dark = appSettings.isDarkTheme()
+            // テーマに合わせて、ステータスバーなどのアイコンを白か黒にする
+            DisposableEffect(dark) {
+                val transparent = android.graphics.Color.TRANSPARENT
+                val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose { }
+            }
             var showLogin by rememberSaveable { mutableStateOf(false) }
             if (showLogin) {
-                MaterialTheme(colorScheme = KtuneDarkColors) {
+                KtuneTheme(appSettings) {
                     BackHandler { showLogin = false }
                     LoginScreen(
                         onLoggedIn = { session ->
-                            app.sessionStore.save(session)
+                            app.accountStore.add(session)
                             app.youTube.applySession(session)
                             showLogin = false
                         },
@@ -72,12 +82,8 @@ class MainActivity : ComponentActivity() {
                     playbackDetails = app.playbackDetails,
                     downloads = app.downloads,
                     ),
+                    accountStore = app.accountStore,
                     onLoginClick = { showLogin = true },
-                    onLogout = {
-                        app.sessionStore.clear()
-                        app.youTube.applySession(null)
-                        CookieManager.getInstance().removeAllCookies(null)
-                    },
                 )
             }
         }
