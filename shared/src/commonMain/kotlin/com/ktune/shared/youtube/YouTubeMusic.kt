@@ -4,7 +4,9 @@ import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.AuthSession
 import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.CommentPage
+import com.ktune.shared.lyrics.KuGouLyrics
 import com.ktune.shared.lyrics.LrcLib
+import com.ktune.shared.lyrics.LrcRedLyrics
 import com.ktune.shared.lyrics.Lyrics
 import com.ktune.shared.model.HomeSection
 import com.ktune.shared.model.MusicItem
@@ -144,6 +146,8 @@ class YouTubeMusic(
     // ---------- 歌詞 ----------
 
     private val lrcLib = LrcLib(httpClient)
+    private val kuGou = KuGouLyrics(httpClient)
+    private val lrcRed = LrcRedLyrics(httpClient)
     private val lyricsCache = mutableMapOf<String, Lyrics?>()
     private val lyricsMutex = Mutex()
 
@@ -163,34 +167,26 @@ class YouTubeMusic(
         val preferSynced = preferSyncedLyricsProvider()
         val key = song.videoId + "|" + order.joinToString(",") + "|" + preferSynced
         lyricsMutex.withLock { if (key in lyricsCache) return lyricsCache[key] }
-        val orderText = order.joinToString(" → ") { SourceIds.lyricsLabel(it) }.ifBlank { "なし（すべてオフ）" }
-        var firstPlain: Pair<Int, Lyrics>? = null
+        var firstPlain: Lyrics? = null
         var result: Lyrics? = null
-        for ((index, id) in order.withIndex()) {
+        for (id in order) {
             val found = runCatching {
                 when (id) {
                     SourceIds.LRCLIB -> lrcLib.find(song)
                     SourceIds.YT_MUSIC -> youTubeMusicLyrics(song.videoId)
+                    SourceIds.KUGOU -> kuGou.find(song)
+                    SourceIds.LRC_RED -> lrcRed.find(song)
                     else -> null
                 }
             }.getOrNull()?.takeUnless { l -> l.lines.all { it.text.isBlank() } } ?: continue
             if (found.synced || !preferSynced) {
-                val reason = when {
-                    index == 0 -> "優先順位が1番目の取得元で見つかったため"
-                    found.synced && preferSynced && firstPlain != null -> "上位の取得元には同期していない歌詞しかなく、同期歌詞を優先したため"
-                    else -> "上位の取得元に見つからなかったため（${index + 1}番目）"
-                }
-                result = found.withDetail("選んだ理由", reason)
+                result = found
                 break
             }
-            if (firstPlain == null) firstPlain = index to found
+            if (firstPlain == null) firstPlain = found
         }
-        if (result == null) {
-            result = firstPlain?.let { (index, l) ->
-                l.withDetail("選んだ理由", "同期歌詞はどこにもなかったため、歌詞が見つかった中でいちばん優先順位の高いもの（${index + 1}番目）")
-            }
-        }
-        result = result?.withDetail("探した順番", orderText)
+        // 同期歌詞がどこにもなければ、見つかった中でいちばん上の取得元の歌詞
+        if (result == null) result = firstPlain
         lyricsMutex.withLock { lyricsCache[key] = result }
         return result
     }
@@ -287,8 +283,7 @@ class YouTubeMusic(
         suspend fun original(): YouTubeAudio =
             (original ?: runCatching { extractYouTube(videoId, quality) }.also { original = it }).getOrThrow()
         val failures = mutableListOf<String>()
-        for ((index, source) in sources.withIndex()) {
-            val note = if (index == 0) null else "上位の取得元（${failures.joinToString("、")}）で取得できなかったため"
+        for (source in sources) {
             try {
                 val resolved = when (source) {
                     StreamSource.YouTubeMusic, StreamSource.YouTube -> {
@@ -315,7 +310,6 @@ class YouTubeMusic(
                     quality = quality.name,
                     sourceId = source.id,
                     sourceLabel = source.label,
-                    sourceNote = note,
                 )
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e

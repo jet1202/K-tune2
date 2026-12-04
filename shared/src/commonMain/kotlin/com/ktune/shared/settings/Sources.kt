@@ -18,23 +18,29 @@ object SourceIds {
     const val LRCLIB = "lrclib"
     const val YT_MUSIC = "ytmusic"
     const val YOUTUBE = "youtube"
+    const val KUGOU = "kugou"
+    const val LRC_RED = "lrcred"
     private const val ADDON_PREFIX = "addon:"
 
     fun addon(addonId: String) = ADDON_PREFIX + addonId
     fun addonIdOf(id: String): String? = id.takeIf { it.startsWith(ADDON_PREFIX) }?.removePrefix(ADDON_PREFIX)
 
-    val lyricsBuiltins = listOf(LRCLIB, YT_MUSIC)
+    val lyricsBuiltins = listOf(LRCLIB, YT_MUSIC, LRC_RED, KUGOU)
     val songBuiltins = listOf(YT_MUSIC, YOUTUBE)
 
     fun lyricsLabel(id: String): String = when (id) {
         LRCLIB -> "LRCLIB"
         YT_MUSIC -> "YouTube Music"
+        KUGOU -> "KuGou"
+        LRC_RED -> "lrc.red"
         else -> id
     }
 
     fun lyricsDescription(id: String): String = when (id) {
         LRCLIB -> "lrclib.net。再生位置に合わせて流れる同期歌詞が多い"
         YT_MUSIC -> "YouTube Music の歌詞タブ。同期はしない"
+        KUGOU -> "酷狗音乐（中国の音楽サービス）。アジアの曲の同期歌詞が多い"
+        LRC_RED -> "lrc.red。単語ごとに時刻の付いた、正確な同期歌詞が多い"
         else -> ""
     }
 }

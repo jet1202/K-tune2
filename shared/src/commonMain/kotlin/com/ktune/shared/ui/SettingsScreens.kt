@@ -1,5 +1,6 @@
 package com.ktune.shared.ui
 
+import com.ktune.shared.player.VolumeLeveler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -226,6 +227,32 @@ fun SettingsScreen(
                     Switch(checked = settings.stableVolume, onCheckedChange = { v -> onChange { it.copy(stableVolume = v) } })
                 },
             )
+        }
+        if (settings.stableVolume) {
+            item {
+                // 動かしている間は画面だけ変え、指を離したら保存する
+                var strength by remember(settings.stableVolumeStrength) {
+                    mutableStateOf(settings.stableVolumeStrength.coerceIn(0.1f, VolumeLeveler.MAX_AMOUNT))
+                }
+                Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 8.dp)) {
+                    Text(
+                        "強さ: ${(strength * 100).roundToInt()}%" + if ((strength * 100).roundToInt() == (VolumeLeveler.DEFAULT_AMOUNT * 100).roundToInt()) "（標準）" else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Slider(
+                        value = strength,
+                        onValueChange = { strength = (it * 10).roundToInt() / 10f },
+                        onValueChangeFinished = { onChange { s -> s.copy(stableVolumeStrength = strength) } },
+                        valueRange = 0.1f..VolumeLeveler.MAX_AMOUNT,
+                        steps = 8,
+                    )
+                    Text(
+                        "弱くすると曲の抑揚が多く残り、強くすると音量の差がより小さくなります",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
         item {
             SettingsRow(

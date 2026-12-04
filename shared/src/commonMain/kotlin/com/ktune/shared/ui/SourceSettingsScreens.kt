@@ -61,7 +61,7 @@ fun LyricsSourcesScreen(
     val order = settings.lyricsSourceOrder
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
-            SourcesIntro("上から順に歌詞を探します。オフにした取得元は使いません。")
+            SourcesIntro("上から順に歌詞を探します。オフにした取得元は使いません。歌詞を探すとき、取得元には再生中の曲の曲名・アーティスト名・長さを送ります。")
         }
         itemsIndexed(order, key = { _, e -> e.id }) { index, entry ->
             SourceRow(

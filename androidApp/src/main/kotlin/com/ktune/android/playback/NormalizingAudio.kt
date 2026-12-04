@@ -35,6 +35,9 @@ class GainAudioProcessor : BaseAudioProcessor() {
     /** 設定で「音量を一定にする」がオンか。途中で切り替えたら、なめらかに移る。 */
     @Volatile var stable: Boolean = false
 
+    /** 「音量を一定にする」の強さ（1 が 100%）。 */
+    @Volatile var stableAmount: Float = VolumeLeveler.DEFAULT_AMOUNT
+
     private val leveler = VolumeLeveler()
     private var levelerOn = false
     /** 一定化をどれだけ効かせるか（0〜1）。オン・オフの切り替えをなめらかにする。 */
@@ -82,6 +85,7 @@ class GainAudioProcessor : BaseAudioProcessor() {
         val output = replaceOutputBuffer(size)
         val target = targetGain()
         val stableOn = stable
+        leveler.amount = stableAmount
         if (stableOn && !levelerOn) leveler.reset()
         levelerOn = stableOn
         if (target == 1f && currentGain == 1f && envelope == 1f && !stableOn && stableMix == 0f) {

@@ -180,7 +180,7 @@ fun NowPlayingScreen(
         panel = if (panel == p) NowPlayingPanel.Artwork else p
     }
 
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize().swipeDownToClose(onCollapse)) {
         Column(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding().navigationBarsPadding()
                 .padding(horizontal = 24.dp),
@@ -325,7 +325,6 @@ private fun DetailsPanel(
             } else {
                 stream.sourceLabel?.let { InfoLine("取得元", it) }
                 stream.sourceVideoId?.let { InfoLine("使った動画", "$it（同じ曲の別の版）") }
-                stream.sourceNote?.let { InfoLine("選んだ理由", it) }
                 InfoLine("音質の設定", StreamQuality.entries.firstOrNull { it.name == stream.quality }?.label ?: "不明")
                 InfoLine("形式", formatName(stream.mimeType, stream.codecs))
                 stream.bitrate?.let { InfoLine("ビットレート", "${(it + 500) / 1000} kbps") }
@@ -547,7 +546,12 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
                 Icon(Icons.Default.DeleteSweep, contentDescription = "キューをすべて削除")
             }
         }
-        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            // 勢いよくスクロールしても、再生中の曲がいちばん上に来たところで一度止まる
+            flingBehavior = rememberStopAtItemFling(listState, state.currentIndex),
+        ) {
             itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
                 ReorderableItem(reorderState, key = entry.key) { isDragging ->
                     Surface(

@@ -143,10 +143,15 @@ private fun LyricsList(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit)
         }
         item {
             Spacer(Modifier.height(16.dp))
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            val url = lyrics.sourceUrl
             Text(
                 "歌詞の提供: ${lyrics.source}" + if (!lyrics.synced) "（再生位置には合わせられません）" else "",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall.let {
+                    if (url != null) it.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) else it
+                },
+                color = if (url != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = if (url != null) Modifier.clickable { runCatching { uriHandler.openUri(url) } } else Modifier,
             )
         }
     }

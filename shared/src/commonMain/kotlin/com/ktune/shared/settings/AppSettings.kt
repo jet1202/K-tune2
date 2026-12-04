@@ -1,5 +1,6 @@
 package com.ktune.shared.settings
 
+import com.ktune.shared.player.VolumeLeveler
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.storage.KeyValueStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +52,8 @@ data class Settings(
     val normalizeVolume: Boolean = true,
     /** 1曲の中の音量の変化を小さくする（小さい所を持ち上げ、大きい所を抑える）。 */
     val stableVolume: Boolean = false,
+    /** 「音量を一定にする」の強さ。1 が 100%（0.1〜1.5）。 */
+    val stableVolumeStrength: Float = VolumeLeveler.DEFAULT_AMOUNT,
     /** 左右の音を混ぜて、両耳から同じ音を出す。 */
     val mono: Boolean = false,
     /** 左右のバランス。-1 で左だけ、0 で中央、1 で右だけ。 */

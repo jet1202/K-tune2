@@ -35,6 +35,10 @@ class VolumeLeveler {
     private var step = 0f
     private var counter = 0
 
+    /** 効かせる強さ。1 が最大（[STRENGTH] のぶんだけ差を埋める）。設定のスライダーで変える。 */
+    var amount: Float = DEFAULT_AMOUNT
+        set(value) { field = value.coerceIn(0f, MAX_AMOUNT) }
+
     /** 今かけている量（dB）。表示用。 */
     val currentGainDb: Float get() = gainDb
 
@@ -93,7 +97,7 @@ class VolumeLeveler {
         val fastLevel = 10f * log10(fastPower + 1e-12f)
         // 無音になった直後は、ゆっくり測った値がまだ下がりきっていないので、速い方でも確かめる
         if (level > GATE_DB && fastLevel > GATE_DB) {
-            val desired = ((TARGET_DB - level) * STRENGTH).coerceIn(-MAX_CUT_DB, MAX_BOOST_DB)
+            val desired = ((TARGET_DB - level) * STRENGTH * amount).coerceIn(-MAX_CUT_DB, MAX_BOOST_DB)
             // 大きくなったら早めに下げ、小さくなったらゆっくり上げる
             val c = if (desired < gainDb) downCoef else upCoef
             gainDb += (desired - gainDb) * c
@@ -113,6 +117,10 @@ class VolumeLeveler {
         const val STRENGTH = 0.6f
         const val MAX_BOOST_DB = 10f
         const val MAX_CUT_DB = 10f
+        /** 強さの上限（150%）。 */
+        const val MAX_AMOUNT = 1f
+        /** 設定を変えていないときの強さ。 */
+        const val DEFAULT_AMOUNT = 0.7f
         /** これより小さい音は無音とみなし、倍率を動かさない。 */
         const val GATE_DB = -45f
 

@@ -57,6 +57,7 @@ class MusicService : MediaSessionService() {
         val gain = GainAudioProcessor().apply {
             enabled = app.settings.state.value.normalizeVolume
             stable = app.settings.state.value.stableVolume
+            stableAmount = app.settings.state.value.stableVolumeStrength
         }
         // ダウンロード済みの曲は、ダウンロードしたときの音源の情報を使う（通信しない）
         val streamInfo: suspend (String) -> ResolvedStream? = { id ->
@@ -136,6 +137,7 @@ class MusicService : MediaSessionService() {
                 channels.balance = s.balance
                 gain.enabled = s.normalizeVolume
                 gain.stable = s.stableVolume
+                gain.stableAmount = s.stableVolumeStrength
                 normalizer.apply()
             }
         }

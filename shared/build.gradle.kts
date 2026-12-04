@@ -61,5 +61,10 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.kotlinx.coroutines.swing)
         }
+        jvmTest.dependencies {
+            // 画面の動き（スクロールなど）を確かめるテスト用
+            implementation("org.jetbrains.compose.ui:ui-test:${libs.versions.compose.multiplatform.get()}")
+            implementation(compose.desktop.currentOs)
+        }
     }
 }

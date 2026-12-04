@@ -25,22 +25,24 @@ data class Lyrics(
     val synced: Boolean,
     /** 歌詞の提供元（画面の下に表示する）。 */
     val source: String,
-    /** どこから・どうやって見つけたか（「詳細」に表示する）。項目名と内容の組。 */
+    /** どこから取ってきたか（「詳細」に表示する）。項目名と内容の組。 */
     val details: List<Pair<String, String>> = emptyList(),
-) {
-    fun withDetail(label: String, value: String) = copy(details = details + (label to value))
-}
+    /** 提供元のページ。あれば歌詞の下の「歌詞の提供」から開ける（提供元へのリンクが必要なところ用）。 */
+    val sourceUrl: String? = null,
+)
 
 /** LRC 形式（[mm:ss.xx]歌詞）を読み取る。 */
 object LrcParser {
     private val timeTag = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
+    /** 単語ごとの時刻（拡張 LRC の <mm:ss.xx>）。行の中から取り除く。 */
+    private val wordTag = Regex("""<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>""")
 
     fun parse(lrc: String): List<LyricLine> {
         val lines = mutableListOf<LyricLine>()
         lrc.lineSequence().forEach { raw ->
             val tags = timeTag.findAll(raw).toList()
             if (tags.isEmpty()) return@forEach
-            val text = raw.substring(tags.last().range.last + 1).trim()
+            val text = raw.substring(tags.last().range.last + 1).replace(wordTag, "").replace(Regex("""\s+"""), " ").trim()
             tags.forEach { m ->
                 val (min, sec, frac) = m.destructured
                 val fracMs = when (frac.length) {
@@ -77,7 +79,7 @@ class LrcLib(private val http: HttpClient) {
                 durationSec?.let { parameter("duration", it) }
             } as? JsonObject
         }.getOrNull()
-        val exactLyrics = exact?.toLyrics("曲名・アーティスト・長さが一致したもの", durationSec)
+        val exactLyrics = exact?.toLyrics(durationSec)
         exactLyrics?.let { if (it.synced) return it }
 
         val results = runCatching {
@@ -91,9 +93,8 @@ class LrcLib(private val http: HttpClient) {
         val candidates = results
             .filter { r -> durationSec == null || r.num("duration")?.let { abs(it - durationSec) <= 5 } ?: true }
             .sortedBy { r -> durationSec?.let { d -> r.num("duration")?.let { abs(it - d) } } ?: 0.0 }
-        val method = "曲名・アーティストで検索して見つけたもの"
-        candidates.firstNotNullOfOrNull { it.toLyrics(method, durationSec)?.takeIf { l -> l.synced } }?.let { return it }
-        return exactLyrics ?: candidates.firstNotNullOfOrNull { it.toLyrics(method, durationSec) }
+        candidates.firstNotNullOfOrNull { it.toLyrics(durationSec)?.takeIf { l -> l.synced } }?.let { return it }
+        return exactLyrics ?: candidates.firstNotNullOfOrNull { it.toLyrics(durationSec) }
     }
 
     private suspend fun request(url: String, params: io.ktor.client.request.HttpRequestBuilder.() -> Unit): JsonElement? {
@@ -105,11 +106,10 @@ class LrcLib(private val http: HttpClient) {
         return json.parseToJsonElement(response.bodyAsText())
     }
 
-    private fun JsonObject.toLyrics(method: String, durationSec: Int?): Lyrics? {
+    private fun JsonObject.toLyrics(durationSec: Int?): Lyrics? {
         if ((this["instrumental"] as? JsonPrimitive)?.contentOrNull == "true") return null
         val details = buildList {
             add("取得元" to "LRCLIB（lrclib.net）")
-            add("見つけ方" to method)
             val entry = listOfNotNull(str("trackName"), str("artistName")).joinToString(" / ")
             if (entry.isNotBlank()) add("LRCLIB の登録" to entry)
             str("albumName")?.let { add("登録のアルバム" to it) }

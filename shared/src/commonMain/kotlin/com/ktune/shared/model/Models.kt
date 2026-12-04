@@ -91,8 +91,6 @@ data class ResolvedStream(
     val sourceLabel: String? = null,
     /** 曲そのものとは別の動画（音源版・MV版）の音声を使ったとき、その動画の ID。 */
     val sourceVideoId: String? = null,
-    /** その取得元を使った理由など。 */
-    val sourceNote: String? = null,
 )
 
 /** YouTube のコメント1件。 */
