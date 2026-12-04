@@ -5,7 +5,9 @@ import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
@@ -14,6 +16,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.ktune.android.KtuneApplication
 import com.ktune.android.MainActivity
+import com.ktune.shared.youtube.YouTubeMusic
 
 /** バックグラウンド再生と通知・ロック画面の操作を担当するサービス。 */
 @UnstableApi
@@ -32,9 +35,21 @@ class MusicService : MediaSessionService() {
                     .build(),
                 /* handleAudioFocus = */ true,
             )
+            .setLoadControl(
+                // 再生開始に必要な読み込み量を、標準の2.5秒分から1秒分に減らす
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        /* minBufferMs = */ 30_000,
+                        /* maxBufferMs = */ 120_000,
+                        /* bufferForPlaybackMs = */ 1_000,
+                        /* bufferForPlaybackAfterRebufferMs = */ 2_000,
+                    )
+                    .build(),
+            )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        player.addListener(NextTrackPreloader(player, youTube))
 
         val openApp = PendingIntent.getActivity(
             this,
@@ -74,6 +89,23 @@ class MusicService : MediaSessionService() {
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> =
             Futures.immediateFuture(mediaItems.map { it.withPlaybackUri() }.toMutableList())
+    }
+}
+
+/** 曲が切り替わったら、次の曲の再生URLを先に取得しておく。曲送りがすぐ終わる。 */
+private class NextTrackPreloader(
+    private val player: Player,
+    private val youTube: YouTubeMusic,
+) : Player.Listener {
+    override fun onEvents(player: Player, events: Player.Events) {
+        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
+            preloadNext()
+        }
+    }
+
+    private fun preloadNext() {
+        val next = player.nextMediaItemIndex
+        if (next != C.INDEX_UNSET) youTube.preload(player.getMediaItemAt(next).mediaId)
     }
 }
 

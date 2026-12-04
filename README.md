@@ -34,10 +34,10 @@ Kotlin Multiplatform + Compose Multiplatform で作っていて、将来的にPC
 必要なもの：Android Studio（JDK 21 同梱）、Android SDK（compileSdk 37.2）
 
 ```powershell
-.\gradlew.bat :androidApp:assembleDebug
+.\gradlew.bat :androidApp:assembleRelease
 ```
 
-APK は `androidApp/build/outputs/apk/debug/` に出力されます。
+APK は `androidApp/build/outputs/apk/release/` に出力されます（R8で最適化済み）。
 
 ## 未対応
 

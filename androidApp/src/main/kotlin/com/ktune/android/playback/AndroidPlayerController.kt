@@ -12,6 +12,7 @@ import androidx.media3.session.SessionToken
 import com.ktune.shared.model.Song
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.player.PlayerState
+import com.ktune.shared.youtube.thumbnailUrl as sizedThumbnailUrl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -161,7 +162,7 @@ private fun Song.toMediaItem(): MediaItem =
                 .setTitle(title)
                 .setArtist(artists)
                 .setAlbumTitle(album)
-                .setArtworkUri(thumbnailUrl?.toUri())
+                .setArtworkUri(sizedThumbnailUrl(thumbnailUrl, 544)?.toUri())
                 .setExtras(android.os.Bundle().apply { putString(EXTRA_DURATION, durationText) })
                 .build(),
         )

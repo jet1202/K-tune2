@@ -21,7 +21,15 @@ import io.ktor.client.HttpClient
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -36,12 +44,14 @@ import kotlin.time.Clock
  */
 class YouTubeMusic(
     private val httpClient: HttpClient = createHttpClient(),
+    /** 暗号解読のヒント（Faraday）を保存する場所。Metrolistと同じ仕組みで、2回目以降の起動が速くなる。 */
+    playerConfigRepository: PlayerConfigRepository = PlayerConfigRepository.disabled(),
 ) {
     private val innerTube = InnerTube(httpClient).apply { locale = systemYouTubeLocale() }
     private val client = YouTubeClient.WEB_REMIX
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val configStore = RemotePlayerConfigStore(httpClient, PlayerConfigRepository.disabled())
+    private val configStore = RemotePlayerConfigStore(httpClient, playerConfigRepository)
     private val cipher = YouTubeCipherService(httpClient, configStore)
     private val extractor = InnerTubeExtractor(
         configParser = YtConfigParserImpl(httpClient, innerTube, configStore, cipherService = cipher),
@@ -63,7 +73,10 @@ class YouTubeMusic(
         session?.authUser?.takeIf { it.isNotBlank() }?.let { innerTube.authUser = it }
         innerTube.useLoginForBrowse = session != null
         _session.value = session
-        streamCache.clear()
+        scope.launch { streamMutex.withLock { streamCache.clear() } }
+        // ログイン状態が変わると使える再生方式も変わるので、準備をやり直す
+        prewarmJob?.cancel()
+        prewarm()
     }
 
     suspend fun account(): AccountInfo? {
@@ -104,13 +117,46 @@ class YouTubeMusic(
 
     // ---------- 再生URLの解決 ----------
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val streamCache = mutableMapOf<String, ResolvedStream>()
+    private val inFlight = mutableMapOf<String, Deferred<ResolvedStream>>()
     private val streamMutex = Mutex()
+    private var prewarmJob: Job? = null
 
-    suspend fun resolveStream(videoId: String): ResolvedStream = streamMutex.withLock {
-        val now = Clock.System.now().toEpochMilliseconds()
-        streamCache[videoId]?.takeIf { (it.expiresAtEpochMs ?: Long.MAX_VALUE) - now > 60_000 }?.let { return it }
+    /**
+     * 再生の準備（プレイヤーのスクリプトの取得・解析など）を先に済ませる。
+     * これをしないと、起動して最初の1曲の再生開始に10秒以上かかる。
+     */
+    fun prewarm() {
+        if (prewarmJob?.isActive == true) return
+        prewarmJob = scope.launch { runCatching { extractor.prewarm() } }
+    }
 
+    /** 次に再生する曲のURLを、裏で先に取得しておく。 */
+    fun preload(videoId: String) {
+        scope.launch { runCatching { resolveStream(videoId) } }
+    }
+
+    /**
+     * 再生URLを取得する。同じ曲を同時に頼まれても通信は1回だけで、
+     * 別の曲どうしは並行して取得する。
+     */
+    suspend fun resolveStream(videoId: String): ResolvedStream {
+        val job = streamMutex.withLock {
+            val now = Clock.System.now().toEpochMilliseconds()
+            streamCache[videoId]?.takeIf { (it.expiresAtEpochMs ?: Long.MAX_VALUE) - now > 60_000 }?.let { return it }
+            inFlight[videoId] ?: scope.async { extract(videoId) }.also { inFlight[videoId] = it }
+        }
+        try {
+            val resolved = job.await()
+            streamMutex.withLock { streamCache[videoId] = resolved }
+            return resolved
+        } finally {
+            streamMutex.withLock { if (inFlight[videoId] === job && job.isCompleted) inFlight.remove(videoId) }
+        }
+    }
+
+    private suspend fun extract(videoId: String): ResolvedStream {
         val excluded = mutableSetOf<String>()
         repeat(3) {
             val stream = extractor.extract(
@@ -125,7 +171,7 @@ class YouTubeMusic(
                 excluded += stream.profileId
                 return@repeat
             }
-            val resolved = ResolvedStream(
+            return ResolvedStream(
                 videoId = videoId,
                 url = stream.audioUrl,
                 headers = stream.headers,
@@ -134,8 +180,6 @@ class YouTubeMusic(
                 chunkSize = stream.rangeChunkSizeBytes.coerceIn(256L * 1024, 1024L * 1024),
                 expiresAtEpochMs = stream.expiresAt?.toEpochMilliseconds(),
             )
-            streamCache[videoId] = resolved
-            return resolved
         }
         error("対応している形式のストリームが見つかりませんでした")
     }
@@ -146,6 +190,7 @@ class YouTubeMusic(
     }
 
     fun close() {
+        scope.cancel()
         innerTube.close()
         httpClient.close()
     }

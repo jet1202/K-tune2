@@ -58,21 +58,9 @@ internal fun JsonElement.findFirst(key: String): JsonElement? {
     return walk(this)
 }
 
-/** サムネイル配列の中から一番大きい画像のURLを返す。 */
+/** サムネイル配列の中から一番大きい画像のURLを返す（実際に読み込むサイズは表示時に決める）。 */
 internal fun JsonElement?.bestThumbnail(): String? {
     this ?: return null
-    val thumbs = this.findFirst("thumbnails").array
-    val url = thumbs.lastOrNull()?.get("url").str ?: return null
-    return upscaleThumbnail(url)
-}
-
-private val sizePattern = Regex("""=w\d+-h\d+""")
-
-internal fun upscaleThumbnail(url: String): String {
-    val absolute = if (url.startsWith("//")) "https:$url" else url
-    return if (absolute.contains("googleusercontent.com")) {
-        absolute.replace(sizePattern, "=w544-h544")
-    } else {
-        absolute
-    }
+    val url = this.findFirst("thumbnails").array.lastOrNull()?.get("url").str ?: return null
+    return if (url.startsWith("//")) "https:$url" else url
 }

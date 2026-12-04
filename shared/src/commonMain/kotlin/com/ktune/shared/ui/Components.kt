@@ -30,7 +30,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
+import com.ktune.shared.youtube.thumbnailUrl
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.CollectionKind
 import com.ktune.shared.model.Song
@@ -48,8 +51,10 @@ fun Artwork(
     ) {
         Icon(Icons.Default.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (url != null) {
+            // 表示サイズに合った解像度の画像を読み込む
+            val px = with(LocalDensity.current) { size.roundToPx() }
             AsyncImage(
-                model = url,
+                model = remember(url, px) { thumbnailUrl(url, px) },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

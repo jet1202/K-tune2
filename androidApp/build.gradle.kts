@@ -13,14 +13,18 @@ android {
         applicationId = "com.ktune.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8で最適化・軽量化する（デバッグ版より起動や画面表示が速い）
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // 正式な署名鍵ができるまでは、v0.1.x と同じデバッグ用の鍵で署名する（上書きインストールできるように）
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
