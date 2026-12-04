@@ -37,7 +37,7 @@ import kotlin.time.Clock
 class YouTubeMusic(
     private val httpClient: HttpClient = createHttpClient(),
 ) {
-    private val innerTube = InnerTube(httpClient)
+    private val innerTube = InnerTube(httpClient).apply { locale = systemYouTubeLocale() }
     private val client = YouTubeClient.WEB_REMIX
     private val json = Json { ignoreUnknownKeys = true }
 
