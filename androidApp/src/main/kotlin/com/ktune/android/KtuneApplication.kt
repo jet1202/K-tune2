@@ -7,9 +7,11 @@ import com.ktune.android.playback.AudioEffects
 import com.ktune.android.session.PrefsPlayerConfigRepository
 import com.ktune.android.session.PrefsKeyValueStore
 import com.ktune.android.session.PrefsSessionStore
+import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.storage.PinStore
 import com.ktune.shared.youtube.YouTubeMusic
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class KtuneApplication : Application() {
     lateinit var youTube: YouTubeMusic
@@ -22,6 +24,9 @@ class KtuneApplication : Application() {
         private set
     lateinit var audioEffects: AudioEffects
         private set
+
+    /** 再生中の曲の音声の情報。再生サービスが書き、画面の「詳細」が読む。 */
+    val playbackDetails = MutableStateFlow<PlaybackDetails?>(null)
 
     override fun onCreate() {
         super.onCreate()

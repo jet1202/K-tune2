@@ -73,4 +73,10 @@ data class ResolvedStream(
     /** 基準の音量との差（dB）。プラスなら基準より大きい。 */
     val loudnessDb: Double? = null,
     val quality: String = "",
+    val itag: Int? = null,
+    val codecs: String? = null,
+    val bitrate: Int? = null,
+    val sampleRate: Int? = null,
+    /** 取得に使ったクライアント（WEB_REMIX など）。 */
+    val clientName: String? = null,
 )

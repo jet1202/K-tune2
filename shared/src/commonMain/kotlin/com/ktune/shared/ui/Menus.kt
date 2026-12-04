@@ -122,7 +122,7 @@ fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun InfoLine(label: String, value: String) {
+internal fun InfoLine(label: String, value: String) {
     Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(value, style = MaterialTheme.typography.bodyLarge)
     Spacer(Modifier.height(8.dp))

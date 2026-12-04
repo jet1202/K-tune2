@@ -214,6 +214,11 @@ class YouTubeMusic(
                 expiresAtEpochMs = stream.expiresAt?.toEpochMilliseconds(),
                 loudnessDb = stream.loudnessDb ?: stream.perceptualLoudnessDb,
                 quality = quality.name,
+                itag = stream.itag,
+                codecs = stream.codecs,
+                bitrate = stream.bitrate,
+                sampleRate = stream.sampleRate,
+                clientName = stream.clientName,
             )
         }
         error("対応している形式のストリームが見つかりませんでした")

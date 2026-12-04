@@ -67,6 +67,25 @@ import com.ktune.shared.model.Song
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.player.PlayerState
+import com.ktune.shared.player.PlaybackDetails
+import com.ktune.shared.settings.EqualizerInfo
+import com.ktune.shared.settings.Settings
+import com.ktune.shared.settings.StreamQuality
+import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.runtime.collectAsState
+import kotlin.math.roundToInt
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -128,7 +147,7 @@ private fun PlayPauseButton(state: PlayerState, controller: PlayerController, sm
     }
 }
 
-private enum class NowPlayingPanel { Artwork, Lyrics, Queue }
+private enum class NowPlayingPanel { Artwork, Details, Lyrics, Queue }
 
 /** 全画面の「再生中」画面。 */
 @Composable
@@ -138,6 +157,9 @@ fun NowPlayingScreen(
     onCollapse: () -> Unit,
     onOutputDevice: (() -> Unit)?,
     onMessage: (String) -> Unit,
+    settings: Settings = Settings(),
+    details: StateFlow<PlaybackDetails?>? = null,
+    equalizer: EqualizerInfo? = null,
 ) {
     val song = state.current ?: return
     var panel by remember { mutableStateOf(NowPlayingPanel.Artwork) }
@@ -156,6 +178,7 @@ fun NowPlayingScreen(
                 Text(
                     when (panel) {
                         NowPlayingPanel.Artwork -> "再生中"
+                        NowPlayingPanel.Details -> "詳細"
                         NowPlayingPanel.Lyrics -> "歌詞"
                         NowPlayingPanel.Queue -> "再生キュー"
                     },
@@ -167,6 +190,10 @@ fun NowPlayingScreen(
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 when (panel) {
                     NowPlayingPanel.Queue -> QueuePanel(state, controller, onMessage)
+                    NowPlayingPanel.Details -> {
+                        val d = details?.collectAsState()?.value
+                        DetailsPanel(song, d?.takeIf { it.videoId == song.videoId }, settings, equalizer)
+                    }
                     NowPlayingPanel.Lyrics -> Text(
                         "歌詞の表示は今後のアップデートで対応予定です",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -207,7 +234,15 @@ fun NowPlayingScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RepeatButton(state, controller)
+                if (settings.seekButtons) {
+                    IconButton(
+                        onClick = { controller.seekTo((state.positionMs - settings.seekBackSeconds * 1000L).coerceAtLeast(0)) },
+                        enabled = state.durationMs > 0,
+                        modifier = Modifier.size(56.dp),
+                    ) {
+                        Box(Modifier.semantics { contentDescription = "${settings.seekBackSeconds}秒戻す" }) { SeekIcon(forward = false, seconds = settings.seekBackSeconds) }
+                    }
+                }
                 IconButton(onClick = controller::previous, modifier = Modifier.size(56.dp)) {
                     Icon(Icons.Default.SkipPrevious, contentDescription = "前の曲", modifier = Modifier.size(36.dp))
                 }
@@ -215,20 +250,130 @@ fun NowPlayingScreen(
                 IconButton(onClick = controller::next, enabled = state.hasNext, modifier = Modifier.size(56.dp)) {
                     Icon(Icons.Default.SkipNext, contentDescription = "次の曲", modifier = Modifier.size(36.dp))
                 }
-                IconButton(onClick = { controller.shuffleQueue(); onMessage("キューをシャッフルしました") }) {
-                    Icon(Icons.Default.Shuffle, contentDescription = "キューをシャッフル", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (settings.seekButtons) {
+                    IconButton(
+                        onClick = { controller.seekTo((state.positionMs + settings.seekForwardSeconds * 1000L).coerceAtMost(state.durationMs)) },
+                        enabled = state.durationMs > 0,
+                        modifier = Modifier.size(56.dp),
+                    ) {
+                        Box(Modifier.semantics { contentDescription = "${settings.seekForwardSeconds}秒進める" }) { SeekIcon(forward = true, seconds = settings.seekForwardSeconds) }
+                    }
                 }
             }
 
             // 下部オプション
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                BottomOption("詳細", Icons.Outlined.Info, panel == NowPlayingPanel.Details) { toggle(NowPlayingPanel.Details) }
                 BottomOption("歌詞", Icons.Default.Lyrics, panel == NowPlayingPanel.Lyrics) { toggle(NowPlayingPanel.Lyrics) }
-                BottomOption("再生キュー", Icons.AutoMirrored.Filled.QueueMusic, panel == NowPlayingPanel.Queue) { toggle(NowPlayingPanel.Queue) }
                 BottomOption("再生デバイス", Icons.Default.Speaker, false) {
                     onOutputDevice?.invoke() ?: onMessage("この環境では再生デバイスを選べません")
                 }
+                BottomOption("再生キュー", Icons.AutoMirrored.Filled.QueueMusic, panel == NowPlayingPanel.Queue) { toggle(NowPlayingPanel.Queue) }
             }
         }
+    }
+}
+
+/** 「詳細」：曲の情報と、音質・正規化・出力など再生中の音声の情報。 */
+@Composable
+private fun DetailsPanel(song: Song, details: PlaybackDetails?, settings: Settings, equalizer: EqualizerInfo?) {
+    val stream = details?.stream
+    SelectionContainer {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+            DetailsHeader("曲")
+            InfoLine("タイトル", song.title)
+            InfoLine("アーティスト", song.artists.ifBlank { "不明" })
+            song.album?.let { InfoLine("アルバム", it) }
+            song.durationText?.let { InfoLine("長さ", it) }
+            InfoLine("動画ID", song.videoId)
+
+            DetailsHeader("音質")
+            if (stream == null) {
+                InfoLine("音源", "読み込み中…")
+            } else {
+                InfoLine("音質の設定", StreamQuality.entries.firstOrNull { it.name == stream.quality }?.label ?: "不明")
+                InfoLine("形式", formatName(stream.mimeType, stream.codecs))
+                stream.bitrate?.let { InfoLine("ビットレート", "${(it + 500) / 1000} kbps") }
+                (details.sampleRateHz ?: stream.sampleRate)?.let { InfoLine("サンプルレート", formatSampleRate(it)) }
+                details.channelCount?.let { InfoLine("音源のチャンネル", channelLabel(it)) }
+                InfoLine("itag / クライアント", listOfNotNull(stream.itag?.toString(), stream.clientName).joinToString(" / ").ifBlank { "不明" })
+            }
+
+            DetailsHeader("音量の正規化")
+            InfoLine(
+                "曲の音量（基準との差）",
+                when {
+                    stream == null -> "読み込み中…"
+                    stream.loudnessDb == null -> "情報なし"
+                    else -> signedDb(stream.loudnessDb)
+                },
+            )
+            InfoLine(
+                "調整した量",
+                when {
+                    !settings.normalizeVolume -> "オフ（調整していません）"
+                    stream == null -> "読み込み中…"
+                    details.gainDb == null -> "調整していません（音量の情報なし）"
+                    details.gainLimited -> "${signedDb(details.gainDb)}（上限で打ち切り）"
+                    else -> signedDb(details.gainDb)
+                },
+            )
+
+            DetailsHeader("出力")
+            InfoLine("ステレオ／モノラル", if (settings.mono) "モノラル" else "ステレオ")
+            InfoLine("バランス", balanceLabel(settings.balance))
+            InfoLine(
+                "イコライザー",
+                when {
+                    equalizer == null -> "この端末では使えません"
+                    !settings.equalizerEnabled -> "オフ"
+                    else -> equalizer.presetNames.getOrNull(settings.equalizerPreset)?.let { "オン（$it）" } ?: "オン（カスタム）"
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailsHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+    )
+}
+
+private fun formatName(mimeType: String?, codecs: String?): String {
+    val container = mimeType?.substringAfter('/')?.substringBefore(';')?.uppercase()
+    val codec = (codecs ?: mimeType?.substringAfter("codecs=\"", "")?.substringBefore('"'))
+        ?.takeIf { it.isNotBlank() }
+        ?.let { c ->
+            when {
+                c.startsWith("opus") -> "Opus"
+                c.startsWith("mp4a") -> "AAC"
+                c.startsWith("vorbis") -> "Vorbis"
+                else -> c
+            }
+        }
+    return listOfNotNull(codec, container?.let { "（$it）" }).joinToString("").ifBlank { "不明" }
+}
+
+private fun formatSampleRate(hz: Int): String =
+    if (hz % 1000 == 0) "${hz / 1000} kHz" else "${(hz / 100) / 10.0} kHz"
+
+private fun channelLabel(count: Int): String = when (count) {
+    1 -> "モノラル（1ch）"
+    2 -> "ステレオ（2ch）"
+    else -> "${count}ch"
+}
+
+private fun signedDb(db: Double): String {
+    val rounded = (kotlin.math.abs(db) * 10).roundToInt() / 10.0
+    return when {
+        rounded == 0.0 -> "0 dB"
+        db > 0 -> "+$rounded dB"
+        else -> "−$rounded dB"
     }
 }
 
@@ -246,16 +391,11 @@ private fun BottomOption(label: String, icon: ImageVector, active: Boolean, onCl
 /** 1曲リピートの切り替え。オンのときは1曲リピートのアイコンになる。 */
 @Composable
 private fun RepeatButton(state: PlayerState, controller: PlayerController) {
-    val queueRepeat = state.endAction == EndAction.RepeatQueue
     IconButton(onClick = { controller.setRepeatOne(!state.repeatOne) }) {
         Icon(
-            if (state.repeatOne) Icons.Default.RepeatOne else Icons.Default.Repeat,
-            contentDescription = "1曲リピート",
-            tint = when {
-                state.repeatOne -> MaterialTheme.colorScheme.primary
-                queueRepeat -> MaterialTheme.colorScheme.onSurface
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            Icons.Default.RepeatOne,
+            contentDescription = if (state.repeatOne) "1曲リピート（オン）" else "1曲リピート（オフ）",
+            tint = if (state.repeatOne) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -333,6 +473,8 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
+            EndActionMenu(state.endAction, controller::setEndAction)
+            RepeatButton(state, controller)
             IconButton(onClick = { controller.shuffleQueue(); onMessage("キューをシャッフルしました") }) {
                 Icon(Icons.Default.Shuffle, contentDescription = "すべてシャッフル")
             }
@@ -340,7 +482,6 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
                 Icon(Icons.Default.DeleteSweep, contentDescription = "キューをすべて削除")
             }
         }
-        EndActionSelector(state.endAction, controller::setEndAction)
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
             itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
                 ReorderableItem(reorderState, key = entry.key) { isDragging ->
@@ -401,47 +542,62 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
 }
 
 /** キューの最後の曲が終わったときの動作を選ぶ。キューの上にいつも表示しておく。 */
+/** キューの最後の曲が終わったときの動作を選ぶ。押すとメニューが開く。 */
 @Composable
-private fun EndActionSelector(current: EndAction, onSelect: (EndAction) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        Text(
-            "キューの最後まで再生したら",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun EndActionMenu(current: EndAction, onSelect: (EndAction) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Icon(endActionIcon(current), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(endActionShortLabel(current), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(
+                "キューの最後まで再生したら",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
             EndAction.entries.forEach { action ->
-                FilterChip(
-                    selected = action == current,
-                    onClick = { onSelect(action) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    label = {
-                        Text(
-                            when (action) {
-                                EndAction.Stop -> "停止"
-                                EndAction.RepeatQueue -> "繰り返す"
-                                EndAction.Autoplay -> "似た曲を再生"
-                            },
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            when (action) {
-                                EndAction.Stop -> Icons.Default.Stop
-                                EndAction.RepeatQueue -> Icons.Default.Repeat
-                                EndAction.Autoplay -> Icons.Default.AutoAwesome
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
+                DropdownMenuItem(
+                    text = { Text(action.label) },
+                    leadingIcon = { Icon(endActionIcon(action), contentDescription = null) },
+                    trailingIcon = { RadioButton(selected = action == current, onClick = null) },
+                    onClick = { open = false; onSelect(action) },
                 )
             }
         }
+    }
+}
+
+private fun endActionIcon(action: EndAction): ImageVector = when (action) {
+    EndAction.Stop -> Icons.Default.Stop
+    EndAction.RepeatQueue -> Icons.Default.Repeat
+    EndAction.Autoplay -> Icons.Default.AutoAwesome
+}
+
+private fun endActionShortLabel(action: EndAction): String = when (action) {
+    EndAction.Stop -> "停止"
+    EndAction.RepeatQueue -> "繰り返す"
+    EndAction.Autoplay -> "似た曲を再生"
+}
+
+/** 巻き戻し・早送りのアイコン。円い矢印の中に秒数を書く。 */
+@Composable
+private fun SeekIcon(forward: Boolean, seconds: Int) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(36.dp)) {
+        Icon(
+            Icons.Default.Replay,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize().graphicsLayer { if (forward) scaleX = -1f },
+        )
+        Text(
+            seconds.toString(),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 

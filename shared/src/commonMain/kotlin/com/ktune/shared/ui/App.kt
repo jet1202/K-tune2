@@ -61,6 +61,8 @@ import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.Song
 import com.ktune.shared.player.PlayerController
+import com.ktune.shared.player.PlaybackDetails
+import kotlinx.coroutines.flow.StateFlow
 import com.ktune.shared.storage.PinStore
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.settings.EqualizerInfo
@@ -101,6 +103,8 @@ class PlatformFeatures(
     val openOutputSwitcher: (() -> Unit)? = null,
     /** 端末のイコライザー。無ければ null。 */
     val equalizer: EqualizerInfo? = null,
+    /** 再生中の曲の音声の情報（音質・正規化の量など）。 */
+    val playbackDetails: StateFlow<PlaybackDetails?>? = null,
 )
 
 /**
@@ -216,7 +220,7 @@ fun KtuneApp(
                                             is Route.Collection -> route.item.title
                                             Route.Account -> "アカウントの管理"
                                             Route.Settings -> "設定"
-                                            Route.Equalizer -> "イコライザー"
+                                            Route.Equalizer -> "イコライザー・バランス"
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -359,6 +363,9 @@ fun KtuneApp(
                         onCollapse = { nowPlayingOpen = false },
                         onOutputDevice = platform.openOutputSwitcher,
                         onMessage = ::toast,
+                        settings = appSettings,
+                        details = platform.playbackDetails,
+                        equalizer = platform.equalizer,
                     )
                 }
 

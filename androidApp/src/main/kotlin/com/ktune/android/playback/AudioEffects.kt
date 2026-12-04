@@ -52,18 +52,29 @@ class AudioEffects(context: Context, private val settings: AppSettings) {
     /**
      * 曲の大きさ（基準との差 dB）に合わせて音量をそろえる。
      * 大きい曲はプレイヤーの音量を下げ、小さい曲は LoudnessEnhancer で持ち上げる。
-     * @return プレイヤーに設定する音量（0〜1）
      */
-    fun normalize(loudnessDb: Double?): Float {
-        val gainDb = if (settings.state.value.normalizeVolume && loudnessDb != null) -loudnessDb else 0.0
+    fun normalize(loudnessDb: Double?): Normalization {
+        if (!settings.state.value.normalizeVolume || loudnessDb == null) {
+            setBoost(0)
+            return Normalization(volume = 1f, gainDb = null)
+        }
+        val gainDb = -loudnessDb
         return if (gainDb > 0) {
-            setBoost((gainDb.coerceAtMost(MAX_BOOST_DB) * 100).roundToInt())
-            1f
+            val applied = if (enhancer != null) gainDb.coerceAtMost(MAX_BOOST_DB) else 0.0
+            setBoost((applied * 100).roundToInt())
+            Normalization(volume = 1f, gainDb = applied, limited = applied < gainDb)
         } else {
             setBoost(0)
-            10.0.pow(gainDb / 20).toFloat().coerceIn(0f, 1f)
+            Normalization(volume = 10.0.pow(gainDb / 20).toFloat().coerceIn(0f, 1f), gainDb = gainDb)
         }
     }
+
+    /**
+     * @param volume プレイヤーに設定する音量（0〜1）
+     * @param gainDb 実際に上げ下げした量。正規化しないときは null
+     * @param limited 持ち上げる量が上限で打ち切られた
+     */
+    data class Normalization(val volume: Float, val gainDb: Double?, val limited: Boolean = false)
 
     private fun setBoost(millibels: Int) {
         val e = enhancer ?: return

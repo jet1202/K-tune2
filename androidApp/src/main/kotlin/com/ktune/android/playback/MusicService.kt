@@ -21,6 +21,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.ktune.android.KtuneApplication
 import com.ktune.android.MainActivity
 import com.ktune.shared.player.EndAction
+import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.youtube.YouTubeMusic
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +29,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** バックグラウンド再生と通知・ロック画面の操作を担当するサービス。 */
@@ -40,15 +43,15 @@ class MusicService : MediaSessionService() {
         super.onCreate()
         val app = application as KtuneApplication
         val youTube = app.youTube
-        val mono = MonoAudioProcessor()
-        // 左右の音を混ぜる処理（モノラル）を、音声の出力の手前に入れる
+        val channels = ChannelAudioProcessor()
+        // モノラル・左右のバランスの処理を、音声の出力の手前に入れる
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink = DefaultAudioSink.Builder(context)
-                .setAudioProcessors(arrayOf(mono))
+                .setAudioProcessors(arrayOf(channels))
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                 .build()
         }
@@ -78,11 +81,12 @@ class MusicService : MediaSessionService() {
         // イコライザー・音量の正規化と同じ音声セッションで再生する
         player.audioSessionId = app.audioEffects.audioSessionId
         player.addListener(NextTrackPreloader(player, youTube))
-        val normalizer = VolumeNormalizer(player, youTube, app.audioEffects, scope)
+        val normalizer = VolumeNormalizer(player, youTube, app.audioEffects, app.playbackDetails, scope)
         player.addListener(normalizer)
         scope.launch {
             app.settings.state.collect { s ->
-                mono.mono = s.mono
+                channels.mono = s.mono
+                channels.balance = s.balance
                 normalizer.apply()
             }
         }
@@ -190,24 +194,54 @@ private class Autoplay(
     }
 }
 
-/** 曲が変わるたびに、その曲の大きさに合わせて音量をそろえる。 */
+/**
+ * 曲が変わるたびに、その曲の大きさに合わせて音量をそろえる。
+ * あわせて、再生中の曲の音声の情報（音質・正規化の量など）を [details] に書く。
+ */
 private class VolumeNormalizer(
     private val player: Player,
     private val youTube: YouTubeMusic,
     private val effects: AudioEffects,
+    private val details: MutableStateFlow<PlaybackDetails?>,
     private val scope: CoroutineScope,
 ) : Player.Listener {
     private var job: Job? = null
 
-    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = apply()
+    override fun onEvents(player: Player, events: Player.Events) {
+        if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) apply()
+        if (events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) updateFormat()
+    }
 
     fun apply() {
-        val videoId = player.currentMediaItem?.mediaId ?: return
+        val videoId = player.currentMediaItem?.mediaId ?: run { details.value = null; return }
+        if (details.value?.videoId != videoId) details.value = PlaybackDetails(videoId)
         job?.cancel()
         job = scope.launch {
             // 再生URLの取得時に一緒に届く値。たいていは取得済みなので通信は起きない
-            val loudness = runCatching { youTube.resolveStream(videoId).loudnessDb }.getOrNull()
-            if (player.currentMediaItem?.mediaId == videoId) player.volume = effects.normalize(loudness)
+            val stream = runCatching { youTube.resolveStream(videoId) }.getOrNull()
+            if (player.currentMediaItem?.mediaId != videoId) return@launch
+            val result = effects.normalize(stream?.loudnessDb)
+            player.volume = result.volume
+            details.update {
+                (it?.takeIf { d -> d.videoId == videoId } ?: PlaybackDetails(videoId))
+                    .copy(stream = stream ?: it?.stream, gainDb = result.gainDb, gainLimited = result.limited)
+            }
+            updateFormat()
+        }
+    }
+
+    /** 再生中の音声トラックの形式（チャンネル数など）を読む。 */
+    private fun updateFormat() {
+        val videoId = player.currentMediaItem?.mediaId ?: return
+        val format = player.currentTracks.groups
+            .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+            ?.let { group -> (0 until group.length).firstOrNull { group.isTrackSelected(it) }?.let(group::getTrackFormat) }
+            ?: return
+        details.update {
+            (it?.takeIf { d -> d.videoId == videoId } ?: PlaybackDetails(videoId)).copy(
+                channelCount = format.channelCount.takeIf { c -> c > 0 },
+                sampleRateHz = format.sampleRate.takeIf { r -> r > 0 },
+            )
         }
     }
 }

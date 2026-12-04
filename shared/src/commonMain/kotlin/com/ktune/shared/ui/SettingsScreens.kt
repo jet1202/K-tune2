@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.PersonAdd
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.settings.EqualizerInfo
+import com.ktune.shared.settings.SeekSecondsChoices
 import com.ktune.shared.settings.Settings
 import com.ktune.shared.settings.StreamQuality
 import kotlin.math.abs
@@ -98,6 +102,7 @@ fun SettingsScreen(
     contentPadding: PaddingValues,
 ) {
     var picking by remember { mutableStateOf<QualityTarget?>(null) }
+    var pickingSeek by remember { mutableStateOf<Boolean?>(null) } // true: 早送り, false: 巻き戻し
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item { SettingsHeader("音質") }
@@ -126,14 +131,17 @@ fun SettingsScreen(
         }
         item {
             SettingsRow(
-                "イコライザー",
-                summary = when {
-                    !equalizerAvailable -> "この端末では使えません"
-                    settings.equalizerEnabled -> "オン"
-                    else -> "オフ"
-                },
+                "イコライザー・バランス",
+                summary = listOf(
+                    when {
+                        !equalizerAvailable -> "イコライザーはこの端末では使えません"
+                        settings.equalizerEnabled -> "イコライザー: オン"
+                        else -> "イコライザー: オフ"
+                    },
+                    "バランス: ${balanceLabel(settings.balance)}",
+                ).joinToString("　"),
                 icon = Icons.Default.Equalizer,
-                onClick = if (equalizerAvailable) onOpenEqualizer else null,
+                onClick = onOpenEqualizer,
             )
         }
         item {
@@ -146,6 +154,25 @@ fun SettingsScreen(
                         shape = SegmentedButtonDefaults.itemShape(i, 2),
                     ) { Text(label, maxLines = 1) }
                 }
+            }
+        }
+
+        item { SettingsHeader("再生画面") }
+        item {
+            SettingsRow(
+                "巻き戻し・早送りボタン",
+                summary = "再生画面の前の曲・次の曲ボタンの外側に表示します",
+                icon = Icons.Default.FastForward,
+                onClick = { onChange { it.copy(seekButtons = !it.seekButtons) } },
+                trailing = { Switch(checked = settings.seekButtons, onCheckedChange = { v -> onChange { it.copy(seekButtons = v) } }) },
+            )
+        }
+        if (settings.seekButtons) {
+            item {
+                SettingsRow("巻き戻す秒数", summary = "${settings.seekBackSeconds}秒", icon = Icons.Default.FastRewind, onClick = { pickingSeek = false })
+            }
+            item {
+                SettingsRow("早送りする秒数", summary = "${settings.seekForwardSeconds}秒", icon = Icons.Default.FastForward, onClick = { pickingSeek = true })
             }
         }
 
@@ -178,6 +205,34 @@ fun SettingsScreen(
             confirmButton = { TextButton(onClick = { picking = null }) { Text("閉じる") } },
         )
     }
+    pickingSeek?.let { forward -> SeekSecondsDialog(forward, settings, onChange, onDismiss = { pickingSeek = null }) }
+}
+
+@Composable
+private fun SeekSecondsDialog(forward: Boolean, settings: Settings, onChange: ((Settings) -> Settings) -> Unit, onDismiss: () -> Unit) {
+    val current = if (forward) settings.seekForwardSeconds else settings.seekBackSeconds
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (forward) "早送りする秒数" else "巻き戻す秒数") },
+        text = {
+            Column {
+                SeekSecondsChoices.forEach { sec ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            onChange { if (forward) it.copy(seekForwardSeconds = sec) else it.copy(seekBackSeconds = sec) }
+                            onDismiss()
+                        }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = current == sec, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text("${sec}秒", style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
+    )
 }
 
 private enum class QualityTarget(val label: String, val icon: ImageVector, val note: String? = null) {
@@ -207,20 +262,65 @@ fun EqualizerScreen(
     info: EqualizerInfo?,
     contentPadding: PaddingValues,
 ) {
-    if (info == null) {
-        Text(
-            "この端末ではイコライザーを使えません",
-            modifier = Modifier.fillMaxWidth().padding(32.dp),
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        if (info == null) {
+            item {
+                Text(
+                    "この端末ではイコライザーを使えません",
+                    modifier = Modifier.fillMaxWidth().padding(32.dp),
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            equalizerItems(settings, onChange, info)
+        }
+        balanceItems(settings, onChange)
     }
+}
+
+private fun LazyListScope.balanceItems(settings: Settings, onChange: ((Settings) -> Settings) -> Unit) {
+    item { SettingsHeader("バランス") }
+    item {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("左", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(24.dp))
+            Slider(
+                value = settings.balance,
+                onValueChange = { v -> onChange { it.copy(balance = (v * 20).roundToInt() / 20f) } },
+                valueRange = -1f..1f,
+                modifier = Modifier.weight(1f),
+            )
+            Text("右", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.End, modifier = Modifier.width(24.dp))
+        }
+    }
+    item {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                balanceLabel(settings.balance),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(onClick = { onChange { it.copy(balance = 0f) } }, enabled = settings.balance != 0f) { Text("中央に戻す") }
+        }
+    }
+}
+
+/** バランスの表示。例: 「中央」「右 30%」（反対側をどれだけ小さくしたか）。 */
+fun balanceLabel(balance: Float): String {
+    val percent = (abs(balance) * 100).roundToInt()
+    return when {
+        percent == 0 -> "中央"
+        balance < 0 -> "左 $percent%"
+        else -> "右 $percent%"
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.equalizerItems(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, info: EqualizerInfo) {
     val bands = info.bandFrequencies.size
     val levels = settings.equalizerLevels.takeIf { it.size == bands } ?: List(bands) { 0 }
     val enabled = settings.equalizerEnabled
-
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
             SettingsRow(
                 "イコライザーを使う",
@@ -280,7 +380,6 @@ fun EqualizerScreen(
                 modifier = Modifier.padding(16.dp),
             ) { Text("フラットに戻す") }
         }
-    }
 }
 
 private fun formatHz(hz: Int): String = if (hz >= 1000) {

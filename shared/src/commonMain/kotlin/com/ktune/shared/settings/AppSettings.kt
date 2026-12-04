@@ -28,12 +28,21 @@ data class Settings(
     val normalizeVolume: Boolean = true,
     /** 左右の音を混ぜて、両耳から同じ音を出す。 */
     val mono: Boolean = false,
+    /** 左右のバランス。-1 で左だけ、0 で中央、1 で右だけ。 */
+    val balance: Float = 0f,
     val equalizerEnabled: Boolean = false,
     /** 各バンドの強さ（ミリベル）。空ならフラット。 */
     val equalizerLevels: List<Int> = emptyList(),
     /** 選んだプリセットの番号。手で調整したら -1。 */
     val equalizerPreset: Int = -1,
+    /** 再生画面に巻き戻し・早送りボタンを出す。 */
+    val seekButtons: Boolean = true,
+    val seekBackSeconds: Int = 10,
+    val seekForwardSeconds: Int = 10,
 )
+
+/** 巻き戻し・早送りの秒数として選べる値。 */
+val SeekSecondsChoices = listOf(5, 10, 15, 30)
 
 class AppSettings(private val store: KeyValueStore) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
