@@ -131,10 +131,12 @@ private class Autoplay(
 ) : Player.Listener {
     private var requestedFor: String? = null
 
+    // キューの最後の曲に移ったとき、または最後の曲を再生し終えたときだけ足す。
+    // （キューを全削除した直後などに、勝手に曲が増えないようにするため）
     override fun onEvents(player: Player, events: Player.Events) {
-        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED)) {
-            maybeExtend()
-        }
+        val ended = events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_ENDED
+        if (ended) requestedFor = null
+        if (ended || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) maybeExtend()
     }
 
     private fun maybeExtend() {

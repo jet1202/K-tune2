@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
@@ -168,3 +170,39 @@ fun formatTime(ms: Long): String {
 }
 
 private fun Long.pad() = toString().padStart(2, '0')
+
+/**
+ * アカウントのアイコン。写真があれば写真、なければ名前の頭文字、ログインしていなければ人型のアイコン。
+ */
+@Composable
+fun AccountAvatar(account: com.ktune.shared.model.AccountInfo?, size: Dp, modifier: Modifier = Modifier) {
+    if (account == null) {
+        Icon(
+            Icons.Default.AccountCircle,
+            contentDescription = "アカウント",
+            modifier = modifier.size(size),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    Box(
+        modifier.size(size).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            account.name.trim().take(1).uppercase(),
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            fontWeight = FontWeight.Bold,
+            fontSize = (size.value * 0.45f).sp,
+        )
+        if (account.photoUrl != null) {
+            val px = with(LocalDensity.current) { size.roundToPx() }
+            AsyncImage(
+                model = remember(account.photoUrl, px) { thumbnailUrl(account.photoUrl, px) },
+                contentDescription = "アカウント",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}

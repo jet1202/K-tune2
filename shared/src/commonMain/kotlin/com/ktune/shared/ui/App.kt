@@ -288,8 +288,6 @@ fun KtuneApp(
                                 contentPadding = listPadding,
                             )
                             Route.Settings -> SettingsScreen(
-                                endAction = playerState.endAction,
-                                onEndActionChange = player::setEndAction,
                                 appVersion = platform.appVersion,
                                 contentPadding = listPadding,
                             )

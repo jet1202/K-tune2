@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lyrics
@@ -35,15 +35,17 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -232,13 +234,12 @@ fun NowPlayingScreen(
 
 @Composable
 private fun BottomOption(label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit) {
-    val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        Modifier.clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, contentDescription = null, tint = color)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = color)
+    IconButton(onClick = onClick) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -307,6 +308,22 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
         entries = entries.toMutableList().apply { add(to.index, removeAt(from.index)) }
     }
     val currentKey = entries.getOrNull(state.currentIndex)?.key
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("キューをすべて削除しますか？") },
+            text = { Text("再生中の曲以外の${state.queue.size - 1}曲をキューから削除します。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    controller.clearQueue()
+                    onMessage("キューを削除しました")
+                }) { Text("削除") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("キャンセル") } },
+        )
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -319,11 +336,11 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
             IconButton(onClick = { controller.shuffleQueue(); onMessage("キューをシャッフルしました") }) {
                 Icon(Icons.Default.Shuffle, contentDescription = "すべてシャッフル")
             }
-            IconButton(onClick = { controller.clearQueue(); onMessage("キューを削除しました") }) {
-                Icon(Icons.Default.ClearAll, contentDescription = "すべて削除")
+            IconButton(onClick = { confirmClear = true }, enabled = state.queue.size > 1) {
+                Icon(Icons.Default.DeleteSweep, contentDescription = "キューをすべて削除")
             }
-            EndActionMenu(state.endAction, controller::setEndAction)
         }
+        EndActionSelector(state.endAction, controller::setEndAction)
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
             itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
                 ReorderableItem(reorderState, key = entry.key) { isDragging ->
@@ -383,28 +400,45 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
     }
 }
 
-/** キューの最後の曲が終わったときの動作を選ぶ。 */
+/** キューの最後の曲が終わったときの動作を選ぶ。キューの上にいつも表示しておく。 */
 @Composable
-private fun EndActionMenu(current: EndAction, onSelect: (EndAction) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { open = true }) {
-            Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(current.label, style = MaterialTheme.typography.labelMedium)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Text(
-                "キューの最後まで再生したら",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            )
+private fun EndActionSelector(current: EndAction, onSelect: (EndAction) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        Text(
+            "キューの最後まで再生したら",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EndAction.entries.forEach { action ->
-                DropdownMenuItem(
-                    text = { Text(action.label) },
-                    leadingIcon = { RadioButton(selected = action == current, onClick = null) },
-                    onClick = { open = false; onSelect(action) },
+                FilterChip(
+                    selected = action == current,
+                    onClick = { onSelect(action) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    label = {
+                        Text(
+                            when (action) {
+                                EndAction.Stop -> "停止"
+                                EndAction.RepeatQueue -> "繰り返す"
+                                EndAction.Autoplay -> "似た曲を再生"
+                            },
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            when (action) {
+                                EndAction.Stop -> Icons.Default.Stop
+                                EndAction.RepeatQueue -> Icons.Default.Repeat
+                                EndAction.Autoplay -> Icons.Default.AutoAwesome
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
                 )
             }
         }

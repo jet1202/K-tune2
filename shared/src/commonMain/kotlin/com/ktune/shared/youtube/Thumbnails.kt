@@ -1,6 +1,7 @@
 package com.ktune.shared.youtube
 
-private val googleSize = Regex("""=w\d+-h\d+[^/]*$""")
+// 「=w120-h120-l90-rj」（ジャケット）や「=s108-c-k-c0x00ffffff-no-rj」（アカウント・アーティストの画像）
+private val googleSize = Regex("""=(w\d+-h\d+|s\d+)[^/=]*$""")
 private val ytimgQuality = Regex("""/(default|mqdefault|hqdefault|sddefault|maxresdefault|hq720)(\.jpg|\.webp)""")
 
 /**
@@ -13,7 +14,11 @@ fun thumbnailUrl(url: String?, sizePx: Int): String? {
     return when {
         // 例: https://lh3.googleusercontent.com/...=w120-h120-l90-rj
         "googleusercontent.com" in url || "ggpht.com" in url ->
-            if (googleSize.containsMatchIn(url)) url.replace(googleSize, "=w$px-h$px-l90-rj") else "$url=w$px-h$px-l90-rj"
+            when (googleSize.find(url)?.groupValues?.get(1)?.first()) {
+                's' -> url.replace(googleSize, "=s$px-c-k-c0x00ffffff-no-rj")
+                'w' -> url.replace(googleSize, "=w$px-h$px-l90-rj")
+                else -> "$url=w$px-h$px-l90-rj"
+            }
         // 例: https://i.ytimg.com/vi/<id>/sddefault.jpg
         "ytimg.com" in url -> {
             val quality = when {

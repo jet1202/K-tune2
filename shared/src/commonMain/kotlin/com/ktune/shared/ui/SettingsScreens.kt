@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.model.AccountInfo
-import com.ktune.shared.player.EndAction
 
 /** 「アカウントの管理」画面。 */
 @Composable
@@ -40,7 +38,7 @@ fun AccountScreen(
         if (isLoggedIn) {
             item {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Artwork(account?.photoUrl, 56.dp, shape = CircleShape)
+                    AccountAvatar(account, 56.dp)
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(account?.name ?: "ログイン中", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -61,31 +59,10 @@ fun AccountScreen(
 /** 設定画面。 */
 @Composable
 fun SettingsScreen(
-    endAction: EndAction,
-    onEndActionChange: (EndAction) -> Unit,
     appVersion: String,
     contentPadding: PaddingValues,
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item { SettingsHeader("再生") }
-        item {
-            Text(
-                "キューの最後の曲が終わったら",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
-            )
-        }
-        EndAction.entries.forEach { action ->
-            item {
-                Row(
-                    Modifier.fillMaxWidth().clickable { onEndActionChange(action) }.padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = action == endAction, onClick = { onEndActionChange(action) })
-                    Text(action.label)
-                }
-            }
-        }
         item { SettingsHeader("情報") }
         item { SettingsRow("バージョン", summary = appVersion) }
         item { SettingsRow("ソースコード", summary = "github.com/jet1202/K-tune2（GPL-3.0）") }

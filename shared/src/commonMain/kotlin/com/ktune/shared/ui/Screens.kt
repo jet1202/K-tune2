@@ -120,11 +120,7 @@ fun HomeScreen(
 @Composable
 fun AccountButton(account: AccountInfo?, onClick: () -> Unit) {
     IconButton(onClick = onClick) {
-        if (account?.photoUrl != null) {
-            Artwork(account.photoUrl, 32.dp, shape = CircleShape)
-        } else {
-            Icon(Icons.Default.AccountCircle, contentDescription = "アカウント", modifier = Modifier.size(32.dp))
-        }
+        AccountAvatar(account, 32.dp)
     }
 }
 
