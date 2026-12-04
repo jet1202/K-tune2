@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
                     youTube = app.youTube,
                     player = player,
                     pinStore = app.pinStore,
+                    playlistStore = app.playlistStore,
                     settings = app.settings,
                     platform = PlatformFeatures(
                         appVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),

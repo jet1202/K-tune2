@@ -66,6 +66,10 @@ import com.ktune.shared.download.Downloads
 import com.ktune.shared.download.DownloadStatus
 import kotlinx.coroutines.flow.StateFlow
 import com.ktune.shared.storage.PinStore
+import com.ktune.shared.storage.LocalPlaylistStore
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.youtube.YouTubeMusic
@@ -85,6 +89,7 @@ private sealed interface Route {
     data object Account : Route
     data object Settings : Route
     data object Equalizer : Route
+    data class LocalPlaylist(val id: String) : Route
 }
 
 val KtuneDarkColors: ColorScheme = darkColorScheme(
@@ -122,6 +127,7 @@ fun KtuneApp(
     player: PlayerController,
     pinStore: PinStore,
     settings: AppSettings,
+    playlistStore: LocalPlaylistStore,
     onLoginClick: () -> Unit,
     onLogout: () -> Unit,
     platform: PlatformFeatures = PlatformFeatures(),
@@ -131,6 +137,12 @@ fun KtuneApp(
         val session by youTube.session.collectAsState()
         val playerState by player.state.collectAsState()
         val pins by pinStore.pins.collectAsState()
+        val localPlaylists by playlistStore.playlists.collectAsState()
+        // プレイリストに追加しようとしている曲（ダイアログを出す）
+        var addingToPlaylist by remember { mutableStateOf<List<Song>?>(null) }
+        var creatingPlaylist by remember { mutableStateOf(false) }
+        var renamingPlaylist by remember { mutableStateOf<String?>(null) }
+        var deletingPlaylist by remember { mutableStateOf<String?>(null) }
         val appSettings by settings.state.collectAsState()
         val downloadEntries = platform.downloads?.entries?.collectAsState()?.value
         val downloadStates = remember(downloadEntries) { downloadEntries?.associateBy { it.song.videoId } }
@@ -182,6 +194,10 @@ fun KtuneApp(
                         (if (songs.size == 1) "ダウンロードを開始しました" else "${songs.size}曲のダウンロードを開始しました") +
                             if (wifiOnly) "（Wi-Fi のときだけ）" else "",
                     )
+                }
+
+                override fun addToPlaylist(songs: List<Song>) {
+                    if (songs.isNotEmpty()) addingToPlaylist = songs
                 }
 
                 override fun removeDownload(song: Song) {
@@ -242,6 +258,7 @@ fun KtuneApp(
                                             Route.Account -> "アカウントの管理"
                                             Route.Settings -> "設定"
                                             Route.Equalizer -> "イコライザー・バランス"
+                                            is Route.LocalPlaylist -> playlistStore.get(route.id)?.name.orEmpty()
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -276,6 +293,18 @@ fun KtuneApp(
                                             onAddToQueue = { withFullSongs { songActions.addToQueue(it) } },
                                             onAddToQueueShuffled = { withFullSongs { songActions.addToQueue(it.shuffled()) } },
                                             onDownloadAll = platform.downloads?.let { { withFullSongs { songActions.download(it) } } },
+                                            onAddToPlaylist = { withFullSongs { songActions.addToPlaylist(it) } },
+                                        )
+                                    }
+                                    if (route is Route.LocalPlaylist) {
+                                        val songs = localPlaylists.firstOrNull { it.id == route.id }?.songs.orEmpty()
+                                        LocalPlaylistMenuButton(
+                                            hasSongs = songs.isNotEmpty(),
+                                            onPlayNext = { songActions.playNext(songs) },
+                                            onAddToQueue = { songActions.addToQueue(songs) },
+                                            onDownloadAll = platform.downloads?.let { { songActions.download(songs) } },
+                                            onRename = { renamingPlaylist = route.id },
+                                            onDelete = { deletingPlaylist = route.id },
                                         )
                                     }
                                 },
@@ -314,6 +343,26 @@ fun KtuneApp(
                                 onPlayAll = { shuffle -> withFullSongs { player.playQueue(it, 0, shuffle) } },
                                 contentPadding = listPadding,
                             )
+                            is Route.LocalPlaylist -> {
+                                val playlist = localPlaylists.firstOrNull { it.id == route.id }
+                                if (playlist == null) {
+                                    LaunchedEffect(Unit) { stack.removeLastOrNull() }
+                                } else {
+                                    LocalPlaylistScreen(
+                                        playlist = playlist,
+                                        currentVideoId = playerState.current?.videoId,
+                                        onPlay = { songs, index, shuffle ->
+                                            if (shuffle) player.playQueue(songs, 0, shuffle = true) else playFromList(songs, index)
+                                        },
+                                        onMove = { from, to -> playlistStore.move(playlist.id, from, to) },
+                                        onRemove = { index ->
+                                            playlistStore.removeAt(playlist.id, index)
+                                            toast("プレイリストから削除しました")
+                                        },
+                                        contentPadding = listPadding,
+                                    )
+                                }
+                            }
                             Route.Account -> AccountScreen(
                                 isLoggedIn = session != null,
                                 account = (account as? Load.Ready)?.value,
@@ -379,6 +428,9 @@ fun KtuneApp(
                                         if (shuffle) player.playQueue(songs, 0, shuffle = true) else playFromList(songs, index)
                                     },
                                     onRetryDownload = { songActions.download(listOf(it)) },
+                                    localPlaylists = localPlaylists,
+                                    onOpenLocalPlaylist = { stack += Route.LocalPlaylist(it.id) },
+                                    onCreatePlaylist = { creatingPlaylist = true },
                                 )
                             }
                         }
@@ -403,6 +455,67 @@ fun KtuneApp(
                 }
 
                 infoSong?.let { SongInfoDialog(it, onDismiss = { infoSong = null }) }
+                addingToPlaylist?.let { songs ->
+                    AddToPlaylistDialog(
+                        songCount = songs.size,
+                        playlists = localPlaylists,
+                        onAdd = { p ->
+                            val added = playlistStore.addSongs(p.id, songs)
+                            addingToPlaylist = null
+                            toast(
+                                when {
+                                    added == 0 -> "「${p.name}」にはすでに入っています"
+                                    songs.size == 1 -> "「${p.name}」に追加しました"
+                                    else -> "「${p.name}」に${added}曲を追加しました"
+                                },
+                            )
+                        },
+                        onCreate = { name ->
+                            playlistStore.create(name, songs)
+                            addingToPlaylist = null
+                            toast("プレイリスト「$name」を作成しました")
+                        },
+                        onDismiss = { addingToPlaylist = null },
+                    )
+                }
+                if (creatingPlaylist) {
+                    PlaylistNameDialog(
+                        title = "新しいプレイリスト",
+                        confirmLabel = "作成",
+                        onConfirm = { name ->
+                            creatingPlaylist = false
+                            val id = playlistStore.create(name)
+                            stack += Route.LocalPlaylist(id)
+                        },
+                        onDismiss = { creatingPlaylist = false },
+                    )
+                }
+                renamingPlaylist?.let { id ->
+                    PlaylistNameDialog(
+                        title = "名前を変更",
+                        confirmLabel = "変更",
+                        initial = playlistStore.get(id)?.name.orEmpty(),
+                        onConfirm = { name -> playlistStore.rename(id, name); renamingPlaylist = null },
+                        onDismiss = { renamingPlaylist = null },
+                    )
+                }
+                deletingPlaylist?.let { id ->
+                    val name = playlistStore.get(id)?.name.orEmpty()
+                    AlertDialog(
+                        onDismissRequest = { deletingPlaylist = null },
+                        title = { Text("「$name」を削除しますか？") },
+                        text = { Text("プレイリストを削除しても、ダウンロードした曲は消えません。") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                deletingPlaylist = null
+                                if ((stack.lastOrNull() as? Route.LocalPlaylist)?.id == id) stack.removeLastOrNull()
+                                playlistStore.delete(id)
+                                toast("プレイリストを削除しました")
+                            }) { Text("削除") }
+                        },
+                        dismissButton = { TextButton(onClick = { deletingPlaylist = null }) { Text("キャンセル") } },
+                    )
+                }
             }
         }
     }

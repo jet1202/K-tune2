@@ -1,5 +1,9 @@
 package com.ktune.shared.ui
 
+import com.ktune.shared.storage.LocalPlaylist
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.Box
 import com.ktune.shared.download.DownloadEntry
 import com.ktune.shared.download.DownloadStatus
 import androidx.compose.material3.LinearProgressIndicator
@@ -142,6 +146,9 @@ fun LibraryScreen(
     currentVideoId: String? = null,
     onPlayDownloads: (songs: List<Song>, startIndex: Int, shuffle: Boolean) -> Unit = { _, _, _ -> },
     onRetryDownload: (Song) -> Unit = {},
+    localPlaylists: List<LocalPlaylist> = emptyList(),
+    onOpenLocalPlaylist: (LocalPlaylist) -> Unit = {},
+    onCreatePlaylist: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
@@ -157,8 +164,10 @@ fun LibraryScreen(
         }
         when (tab) {
             0 -> YouTubeLibrary(isLoggedIn, pins, load, onRetry, onLogin, onOpen, contentPadding)
-            else -> if (downloads == null) LocalLibraryPlaceholder("この環境ではダウンロードできません")
-            else DownloadsLibrary(downloads, currentVideoId, onPlayDownloads, onRetryDownload, contentPadding)
+            else -> LocalLibrary(
+                localPlaylists, onOpenLocalPlaylist, onCreatePlaylist,
+                downloads, currentVideoId, onPlayDownloads, onRetryDownload, contentPadding,
+            )
         }
     }
 }
@@ -228,25 +237,48 @@ private fun CollectionRow(item: MusicItem.CollectionItem, pinned: Boolean, onCli
     }
 }
 
-/** ライブラリの「ローカル」タブ：ダウンロードした曲とダウンロード中の曲。 */
+/** ライブラリの「ローカル」タブ：アプリ内のプレイリストと、ダウンロードした曲。 */
 @Composable
-private fun DownloadsLibrary(
-    entries: List<DownloadEntry>,
+private fun LocalLibrary(
+    playlists: List<LocalPlaylist>,
+    onOpenPlaylist: (LocalPlaylist) -> Unit,
+    onCreatePlaylist: () -> Unit,
+    entries: List<DownloadEntry>?,
     currentVideoId: String?,
     onPlay: (songs: List<Song>, startIndex: Int, shuffle: Boolean) -> Unit,
     onRetry: (Song) -> Unit,
     contentPadding: PaddingValues,
 ) {
-    if (entries.isEmpty()) {
-        LocalLibraryPlaceholder("ダウンロードした曲がここに表示されます。曲やプレイリストのメニューから「ダウンロード」を選んでください。")
-        return
-    }
-    val done = entries.filter { it.status == DownloadStatus.Completed }
-    val pending = entries.filter { it.status != DownloadStatus.Completed }
+    val done = entries.orEmpty().filter { it.status == DownloadStatus.Completed }
+    val pending = entries.orEmpty().filter { it.status != DownloadStatus.Completed }
     val songs = done.map { it.song }
     LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
+        item { SectionTitle("プレイリスト") }
         item {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onCreatePlaylist).padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(7.dp), modifier = Modifier.size(56.dp)) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary) }
+                }
+                Spacer(Modifier.width(12.dp))
+                Text("新しいプレイリスト", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        items(playlists, key = { "lp-${it.id}" }) { p -> LocalPlaylistRow(p, onClick = { onOpenPlaylist(p) }) }
+
+        item { SectionTitle("ダウンロード") }
+        if (entries == null) {
+            item { LocalMessage("この環境ではダウンロードできません") }
+            return@LazyColumn
+        }
+        if (entries.isEmpty()) {
+            item { LocalMessage("ダウンロードした曲がここに表示されます。曲やプレイリストのメニューから「ダウンロード」を選んでください。") }
+            return@LazyColumn
+        }
+        item {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(
                     "${done.size}曲・${formatBytes(done.sumOf { it.bytes })}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -268,16 +300,31 @@ private fun DownloadsLibrary(
             }
         }
         if (pending.isNotEmpty()) {
-            item { SectionTitle("ダウンロード中（${pending.size}曲）") }
+            item {
+                Text(
+                    "ダウンロード中（${pending.size}曲）",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+                )
+            }
             items(pending, key = { "p-${it.song.videoId}" }) { entry -> PendingDownloadRow(entry, onRetry) }
         }
-        if (done.isNotEmpty()) {
-            item { SectionTitle("ダウンロード済み") }
-            itemsIndexed(done, key = { _, e -> "d-${e.song.videoId}" }) { index, entry ->
-                SongRow(entry.song, onClick = { onPlay(songs, index, false) }, isCurrent = entry.song.videoId == currentVideoId)
-            }
+        itemsIndexed(done, key = { _, e -> "d-${e.song.videoId}" }) { index, entry ->
+            SongRow(entry.song, onClick = { onPlay(songs, index, false) }, isCurrent = entry.song.videoId == currentVideoId)
         }
     }
+}
+
+@Composable
+private fun LocalMessage(text: String) {
+    Text(
+        text,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+        textAlign = TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }
 
 @Composable
@@ -323,19 +370,6 @@ fun formatBytes(bytes: Long): String {
         mb >= 1024 -> "${(mb / 1024 * 10).toLong() / 10.0} GB"
         mb >= 1 -> "${(mb * 10).toLong() / 10.0} MB"
         else -> "${bytes / 1024} KB"
-    }
-}
-
-@Composable
-private fun LocalLibraryPlaceholder(message: String) {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(Icons.Default.DownloadForOffline, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 

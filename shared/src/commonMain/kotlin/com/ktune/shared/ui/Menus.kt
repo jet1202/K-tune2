@@ -28,6 +28,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.LibraryAdd
+import androidx.compose.material.icons.filled.PlaylistRemove
 import com.ktune.shared.download.DownloadEntry
 import com.ktune.shared.download.DownloadStatus
 import androidx.compose.ui.Modifier
@@ -40,6 +42,7 @@ interface SongActions {
     fun addToQueue(songs: List<Song>)
     fun showInfo(song: Song)
     fun download(songs: List<Song>) = Unit
+    fun addToPlaylist(songs: List<Song>) = Unit
     fun removeDownload(song: Song) = Unit
 }
 
@@ -56,7 +59,7 @@ val LocalDownloadStates = compositionLocalOf<Map<String, DownloadEntry>?> { null
 
 /** 曲の右側のケバブボタン。 */
 @Composable
-fun SongMenuButton(song: Song) {
+fun SongMenuButton(song: Song, onRemoveFromPlaylist: (() -> Unit)? = null) {
     val actions = LocalSongActions.current
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
@@ -73,6 +76,18 @@ fun SongMenuButton(song: Song) {
             leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
             onClick = { open = false; actions.addToQueue(listOf(song)) },
         )
+        DropdownMenuItem(
+            text = { Text("プレイリストに追加") },
+            leadingIcon = { Icon(Icons.Default.LibraryAdd, null) },
+            onClick = { open = false; actions.addToPlaylist(listOf(song)) },
+        )
+        onRemoveFromPlaylist?.let { remove ->
+            DropdownMenuItem(
+                text = { Text("このプレイリストから削除") },
+                leadingIcon = { Icon(Icons.Default.PlaylistRemove, null) },
+                onClick = { open = false; remove() },
+            )
+        }
         LocalDownloadStates.current?.let { states ->
             val entry = states[song.videoId]
             when (entry?.status) {
@@ -108,6 +123,7 @@ fun CollectionMenuButton(
     onAddToQueue: () -> Unit,
     onAddToQueueShuffled: () -> Unit,
     onDownloadAll: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
@@ -129,6 +145,13 @@ fun CollectionMenuButton(
             leadingIcon = { Icon(Icons.Default.Shuffle, null) },
             onClick = { open = false; onAddToQueueShuffled() },
         )
+        onAddToPlaylist?.let { add ->
+            DropdownMenuItem(
+                text = { Text("プレイリストに追加") },
+                leadingIcon = { Icon(Icons.Default.LibraryAdd, null) },
+                onClick = { open = false; add() },
+            )
+        }
         onDownloadAll?.let { download ->
             DropdownMenuItem(
                 text = { Text("すべてダウンロード") },

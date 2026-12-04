@@ -11,6 +11,7 @@ import com.ktune.android.session.PrefsSessionStore
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.storage.PinStore
+import com.ktune.shared.storage.LocalPlaylistStore
 import com.ktune.shared.youtube.YouTubeMusic
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -22,6 +23,8 @@ class KtuneApplication : Application() {
     lateinit var settings: AppSettings
         private set
     lateinit var pinStore: PinStore
+        private set
+    lateinit var playlistStore: LocalPlaylistStore
         private set
     lateinit var audioEffects: AudioEffects
         private set
@@ -37,6 +40,7 @@ class KtuneApplication : Application() {
         val store = PrefsKeyValueStore(this)
         settings = AppSettings(store)
         pinStore = PinStore(store)
+        playlistStore = LocalPlaylistStore(store)
         // applySession の中で再生の準備（prewarm）も裏で始まる
         youTube = YouTubeMusic(playerConfigRepository = PrefsPlayerConfigRepository(this))
             .apply {

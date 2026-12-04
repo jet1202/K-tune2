@@ -75,6 +75,7 @@ fun SongRow(
     isCurrent: Boolean = false,
     showMenu: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
@@ -113,7 +114,7 @@ fun SongRow(
             Spacer(Modifier.width(8.dp))
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (showMenu) SongMenuButton(song) else Spacer(Modifier.width(12.dp))
+        if (showMenu) SongMenuButton(song, onRemoveFromPlaylist) else Spacer(Modifier.width(12.dp))
     }
 }
 
