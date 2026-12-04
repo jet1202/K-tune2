@@ -35,4 +35,7 @@ fun MediaItem.toSong(): Song =
     )
 
 fun MediaItem.withPlaybackUri(): MediaItem =
-    buildUpon().setUri("ktune://song/$mediaId").build()
+    buildUpon().setUri(songUri(mediaId)).build()
+
+/** 曲を読み込むときのURI。YouTubeDataSource が曲IDから実際の音声URLを解決する。 */
+fun songUri(videoId: String): android.net.Uri = "ktune://song/$videoId".toUri()

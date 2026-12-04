@@ -1,5 +1,8 @@
 package com.ktune.shared.ui
 
+import com.ktune.shared.download.DownloadEntry
+import com.ktune.shared.download.DownloadStatus
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -135,6 +138,10 @@ fun LibraryScreen(
     onLogin: () -> Unit,
     onOpen: (MusicItem.CollectionItem) -> Unit,
     contentPadding: PaddingValues,
+    downloads: List<DownloadEntry>? = null,
+    currentVideoId: String? = null,
+    onPlayDownloads: (songs: List<Song>, startIndex: Int, shuffle: Boolean) -> Unit = { _, _, _ -> },
+    onRetryDownload: (Song) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
@@ -150,7 +157,8 @@ fun LibraryScreen(
         }
         when (tab) {
             0 -> YouTubeLibrary(isLoggedIn, pins, load, onRetry, onLogin, onOpen, contentPadding)
-            else -> LocalLibraryPlaceholder()
+            else -> if (downloads == null) LocalLibraryPlaceholder("この環境ではダウンロードできません")
+            else DownloadsLibrary(downloads, currentVideoId, onPlayDownloads, onRetryDownload, contentPadding)
         }
     }
 }
@@ -220,8 +228,106 @@ private fun CollectionRow(item: MusicItem.CollectionItem, pinned: Boolean, onCli
     }
 }
 
+/** ライブラリの「ローカル」タブ：ダウンロードした曲とダウンロード中の曲。 */
 @Composable
-private fun LocalLibraryPlaceholder() {
+private fun DownloadsLibrary(
+    entries: List<DownloadEntry>,
+    currentVideoId: String?,
+    onPlay: (songs: List<Song>, startIndex: Int, shuffle: Boolean) -> Unit,
+    onRetry: (Song) -> Unit,
+    contentPadding: PaddingValues,
+) {
+    if (entries.isEmpty()) {
+        LocalLibraryPlaceholder("ダウンロードした曲がここに表示されます。曲やプレイリストのメニューから「ダウンロード」を選んでください。")
+        return
+    }
+    val done = entries.filter { it.status == DownloadStatus.Completed }
+    val pending = entries.filter { it.status != DownloadStatus.Completed }
+    val songs = done.map { it.song }
+    LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
+        item {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text(
+                    "${done.size}曲・${formatBytes(done.sumOf { it.bytes })}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = { onPlay(songs, 0, false) }, enabled = songs.isNotEmpty()) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.size(4.dp))
+                        Text("再生")
+                    }
+                    FilledTonalButton(onClick = { onPlay(songs, 0, true) }, enabled = songs.isNotEmpty()) {
+                        Icon(Icons.Default.Shuffle, contentDescription = null)
+                        Spacer(Modifier.size(4.dp))
+                        Text("シャッフル")
+                    }
+                }
+            }
+        }
+        if (pending.isNotEmpty()) {
+            item { SectionTitle("ダウンロード中（${pending.size}曲）") }
+            items(pending, key = { "p-${it.song.videoId}" }) { entry -> PendingDownloadRow(entry, onRetry) }
+        }
+        if (done.isNotEmpty()) {
+            item { SectionTitle("ダウンロード済み") }
+            itemsIndexed(done, key = { _, e -> "d-${e.song.videoId}" }) { index, entry ->
+                SongRow(entry.song, onClick = { onPlay(songs, index, false) }, isCurrent = entry.song.videoId == currentVideoId)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingDownloadRow(entry: DownloadEntry, onRetry: (Song) -> Unit) {
+    val failed = entry.status == DownloadStatus.Failed
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(enabled = failed) { onRetry(entry.song) }
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Artwork(entry.song.thumbnailUrl, 48.dp, shape = RoundedCornerShape(6.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(entry.song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                when (entry.status) {
+                    DownloadStatus.Queued -> "順番を待っています"
+                    DownloadStatus.WaitingForNetwork -> "Wi-Fi への接続を待っています"
+                    DownloadStatus.Downloading -> entry.progress?.let { "ダウンロード中 ${(it * 100).toInt()}%" } ?: "ダウンロード中"
+                    DownloadStatus.Failed -> "失敗しました（タップでやり直す）"
+                    DownloadStatus.Completed -> ""
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            if (entry.status == DownloadStatus.Downloading) {
+                Spacer(Modifier.height(4.dp))
+                val progress = entry.progress
+                if (progress != null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+        SongMenuButton(entry.song)
+    }
+}
+
+/** バイト数を「12.3 MB」のように表示する。 */
+fun formatBytes(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return when {
+        mb >= 1024 -> "${(mb / 1024 * 10).toLong() / 10.0} GB"
+        mb >= 1 -> "${(mb * 10).toLong() / 10.0} MB"
+        else -> "${bytes / 1024} KB"
+    }
+}
+
+@Composable
+private fun LocalLibraryPlaceholder(message: String) {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center,
@@ -229,7 +335,7 @@ private fun LocalLibraryPlaceholder() {
     ) {
         Icon(Icons.Default.DownloadForOffline, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
-        Text("ダウンロードした曲がここに表示されます", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 

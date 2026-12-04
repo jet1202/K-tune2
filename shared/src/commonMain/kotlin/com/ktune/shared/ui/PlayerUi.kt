@@ -288,6 +288,7 @@ private fun DetailsPanel(song: Song, details: PlaybackDetails?, settings: Settin
             InfoLine("動画ID", song.videoId)
 
             DetailsHeader("音質")
+            if (details != null) InfoLine("再生元", if (details.offline) "ダウンロードした曲" else "ストリーミング")
             if (stream == null) {
                 InfoLine("音源", "読み込み中…")
             } else {

@@ -23,15 +23,22 @@ import java.io.IOException
 class YouTubeDataSource(
     private val youTube: YouTubeMusic,
     private val httpFactory: HttpDataSource.Factory,
+    private val resolve: suspend (videoId: String) -> ResolvedStream,
 ) : BaseDataSource(/* isNetwork = */ true) {
 
-    class Factory(private val youTube: YouTubeMusic) : DataSource.Factory {
+    /**
+     * @param resolve 再生URLの取得方法。ダウンロードでは、ダウンロード用の音質で取得する
+     */
+    class Factory(
+        private val youTube: YouTubeMusic,
+        private val resolve: suspend (videoId: String) -> ResolvedStream = { youTube.resolveStream(it) },
+    ) : DataSource.Factory {
         private val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
 
-        override fun createDataSource(): DataSource = YouTubeDataSource(youTube, httpFactory)
+        override fun createDataSource(): YouTubeDataSource = YouTubeDataSource(youTube, httpFactory, resolve)
     }
 
     private var uri: Uri? = null
@@ -76,7 +83,7 @@ class YouTubeDataSource(
 
     private fun openWithStream(videoId: String, dataSpec: DataSpec) {
         val resolved = try {
-            runBlocking { youTube.resolveStream(videoId) }
+            runBlocking { resolve(videoId) }
         } catch (e: Exception) {
             throw IOException("再生URLを取得できませんでした: ${e.message}", e)
         }

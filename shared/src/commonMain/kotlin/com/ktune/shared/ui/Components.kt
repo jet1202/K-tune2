@@ -1,5 +1,7 @@
 package com.ktune.shared.ui
 
+import androidx.compose.material.icons.filled.DownloadDone
+import com.ktune.shared.download.DownloadStatus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -89,13 +91,23 @@ fun SongRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                listOfNotNull(song.artists.ifBlank { null }, song.album).joinToString(" • "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (LocalDownloadStates.current?.get(song.videoId)?.status == DownloadStatus.Completed) {
+                    Icon(
+                        Icons.Default.DownloadDone,
+                        contentDescription = "ダウンロード済み",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp).padding(end = 2.dp),
+                    )
+                }
+                Text(
+                    listOfNotNull(song.artists.ifBlank { null }, song.album).joinToString(" • "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         song.durationText?.let {
             Spacer(Modifier.width(8.dp))

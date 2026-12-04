@@ -20,6 +20,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.ktune.android.KtuneApplication
 import com.ktune.android.MainActivity
+import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.settings.AppSettings
@@ -56,7 +57,7 @@ class MusicService : MediaSessionService() {
                 .build()
         }
         val player = ExoPlayer.Builder(this, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(YouTubeDataSource.Factory(youTube)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(SongDataSource.Factory(youTube, app.downloads)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -80,8 +81,13 @@ class MusicService : MediaSessionService() {
             .build()
         // イコライザー・音量の正規化と同じ音声セッションで再生する
         player.audioSessionId = app.audioEffects.audioSessionId
-        player.addListener(NextTrackPreloader(player, youTube))
-        val normalizer = VolumeNormalizer(player, youTube, app.audioEffects, app.playbackDetails, scope)
+        player.addListener(NextTrackPreloader(player, youTube, app.downloads::isDownloaded))
+        // ダウンロード済みの曲は、ダウンロードしたときの音源の情報を使う（通信しない）
+        val streamInfo: suspend (String) -> ResolvedStream? = { id ->
+            if (app.downloads.isDownloaded(id)) app.downloads.storedStream(id)
+            else runCatching { youTube.resolveStream(id) }.getOrNull()
+        }
+        val normalizer = VolumeNormalizer(player, streamInfo, app.downloads::isDownloaded, app.audioEffects, app.playbackDetails, scope)
         player.addListener(normalizer)
         scope.launch {
             app.settings.state.collect { s ->
@@ -138,6 +144,7 @@ class MusicService : MediaSessionService() {
 private class NextTrackPreloader(
     private val player: Player,
     private val youTube: YouTubeMusic,
+    private val isDownloaded: (String) -> Boolean,
 ) : Player.Listener {
     override fun onEvents(player: Player, events: Player.Events) {
         if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
@@ -147,7 +154,9 @@ private class NextTrackPreloader(
 
     private fun preloadNext() {
         val next = player.nextMediaItemIndex
-        if (next != C.INDEX_UNSET) youTube.preload(player.getMediaItemAt(next).mediaId)
+        if (next == C.INDEX_UNSET) return
+        val id = player.getMediaItemAt(next).mediaId
+        if (!isDownloaded(id)) youTube.preload(id)
     }
 }
 
@@ -200,7 +209,8 @@ private class Autoplay(
  */
 private class VolumeNormalizer(
     private val player: Player,
-    private val youTube: YouTubeMusic,
+    private val streamInfo: suspend (String) -> ResolvedStream?,
+    private val isDownloaded: (String) -> Boolean,
     private val effects: AudioEffects,
     private val details: MutableStateFlow<PlaybackDetails?>,
     private val scope: CoroutineScope,
@@ -218,13 +228,13 @@ private class VolumeNormalizer(
         job?.cancel()
         job = scope.launch {
             // 再生URLの取得時に一緒に届く値。たいていは取得済みなので通信は起きない
-            val stream = runCatching { youTube.resolveStream(videoId) }.getOrNull()
+            val stream = streamInfo(videoId)
             if (player.currentMediaItem?.mediaId != videoId) return@launch
             val result = effects.normalize(stream?.loudnessDb)
             player.volume = result.volume
             details.update {
                 (it?.takeIf { d -> d.videoId == videoId } ?: PlaybackDetails(videoId))
-                    .copy(stream = stream ?: it?.stream, gainDb = result.gainDb, gainLimited = result.limited)
+                    .copy(stream = stream ?: it?.stream, gainDb = result.gainDb, gainLimited = result.limited, offline = isDownloaded(videoId))
             }
             updateFormat()
         }

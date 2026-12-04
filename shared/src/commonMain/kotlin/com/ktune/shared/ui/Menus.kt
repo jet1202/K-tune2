@@ -24,6 +24,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import com.ktune.shared.download.DownloadEntry
+import com.ktune.shared.download.DownloadStatus
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.model.Song
@@ -33,6 +39,8 @@ interface SongActions {
     fun playNext(songs: List<Song>)
     fun addToQueue(songs: List<Song>)
     fun showInfo(song: Song)
+    fun download(songs: List<Song>) = Unit
+    fun removeDownload(song: Song) = Unit
 }
 
 val LocalSongActions = staticCompositionLocalOf<SongActions> {
@@ -42,6 +50,9 @@ val LocalSongActions = staticCompositionLocalOf<SongActions> {
         override fun showInfo(song: Song) = Unit
     }
 }
+
+/** 曲IDごとのダウンロードの状態。ダウンロードに対応していない環境では null。 */
+val LocalDownloadStates = compositionLocalOf<Map<String, DownloadEntry>?> { null }
 
 /** 曲の右側のケバブボタン。 */
 @Composable
@@ -62,6 +73,26 @@ fun SongMenuButton(song: Song) {
             leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
             onClick = { open = false; actions.addToQueue(listOf(song)) },
         )
+        LocalDownloadStates.current?.let { states ->
+            val entry = states[song.videoId]
+            when (entry?.status) {
+                null, DownloadStatus.Failed -> DropdownMenuItem(
+                    text = { Text(if (entry == null) "ダウンロード" else "ダウンロードをやり直す") },
+                    leadingIcon = { Icon(Icons.Default.Download, null) },
+                    onClick = { open = false; actions.download(listOf(song)) },
+                )
+                DownloadStatus.Completed -> DropdownMenuItem(
+                    text = { Text("ダウンロードを削除") },
+                    leadingIcon = { Icon(Icons.Default.DeleteOutline, null) },
+                    onClick = { open = false; actions.removeDownload(song) },
+                )
+                else -> DropdownMenuItem(
+                    text = { Text("ダウンロードを中止") },
+                    leadingIcon = { Icon(Icons.Default.Close, null) },
+                    onClick = { open = false; actions.removeDownload(song) },
+                )
+            }
+        }
         DropdownMenuItem(
             text = { Text("曲の情報") },
             leadingIcon = { Icon(Icons.Default.Info, null) },
@@ -76,6 +107,7 @@ fun CollectionMenuButton(
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
     onAddToQueueShuffled: () -> Unit,
+    onDownloadAll: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
@@ -97,6 +129,13 @@ fun CollectionMenuButton(
             leadingIcon = { Icon(Icons.Default.Shuffle, null) },
             onClick = { open = false; onAddToQueueShuffled() },
         )
+        onDownloadAll?.let { download ->
+            DropdownMenuItem(
+                text = { Text("すべてダウンロード") },
+                leadingIcon = { Icon(Icons.Default.Download, null) },
+                onClick = { open = false; download() },
+            )
+        }
     }
 }
 

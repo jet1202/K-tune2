@@ -139,8 +139,9 @@ class YouTubeMusic(
     // ---------- 再生URLの解決 ----------
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val streamCache = mutableMapOf<String, ResolvedStream>()
-    private val inFlight = mutableMapOf<String, Deferred<ResolvedStream>>()
+    // 曲IDと音質ごとに覚えておく（再生とダウンロードで音質が違うことがある）
+    private val streamCache = mutableMapOf<Pair<String, StreamQuality>, ResolvedStream>()
+    private val inFlight = mutableMapOf<Pair<String, StreamQuality>, Deferred<ResolvedStream>>()
     private val streamMutex = Mutex()
     private var prewarmJob: Job? = null
 
@@ -162,21 +163,21 @@ class YouTubeMusic(
      * 再生URLを取得する。同じ曲を同時に頼まれても通信は1回だけで、
      * 別の曲どうしは並行して取得する。
      */
-    suspend fun resolveStream(videoId: String): ResolvedStream {
-        val quality = qualityProvider()
+    suspend fun resolveStream(videoId: String, quality: StreamQuality = qualityProvider()): ResolvedStream {
+        val key = videoId to quality
         val job = streamMutex.withLock {
             val now = Clock.System.now().toEpochMilliseconds()
-            streamCache[videoId]
-                ?.takeIf { it.quality == quality.name && (it.expiresAtEpochMs ?: Long.MAX_VALUE) - now > 60_000 }
+            streamCache[key]
+                ?.takeIf { (it.expiresAtEpochMs ?: Long.MAX_VALUE) - now > 60_000 }
                 ?.let { return it }
-            inFlight[videoId] ?: scope.async { extract(videoId, quality) }.also { inFlight[videoId] = it }
+            inFlight[key] ?: scope.async { extract(videoId, quality) }.also { inFlight[key] = it }
         }
         try {
             val resolved = job.await()
-            streamMutex.withLock { streamCache[videoId] = resolved }
+            streamMutex.withLock { streamCache[key] = resolved }
             return resolved
         } finally {
-            streamMutex.withLock { if (inFlight[videoId] === job && job.isCompleted) inFlight.remove(videoId) }
+            streamMutex.withLock { if (inFlight[key] === job && job.isCompleted) inFlight.remove(key) }
         }
     }
 
@@ -226,7 +227,7 @@ class YouTubeMusic(
 
     /** URLの期限切れ（HTTP 403など）のときに呼び、次回は取り直す。 */
     suspend fun invalidateStream(videoId: String) {
-        streamMutex.withLock { streamCache.remove(videoId) }
+        streamMutex.withLock { streamCache.keys.removeAll { it.first == videoId } }
     }
 
     fun close() {

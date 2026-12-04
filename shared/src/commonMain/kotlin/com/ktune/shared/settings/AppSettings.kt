@@ -39,6 +39,8 @@ data class Settings(
     val seekButtons: Boolean = true,
     val seekBackSeconds: Int = 10,
     val seekForwardSeconds: Int = 10,
+    /** Wi-Fi など従量制でない回線のときだけダウンロードする。 */
+    val downloadWifiOnly: Boolean = true,
 )
 
 /** 巻き戻し・早送りの秒数として選べる値。 */

@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
@@ -100,8 +101,11 @@ fun SettingsScreen(
     onOpenEqualizer: () -> Unit,
     appVersion: String,
     contentPadding: PaddingValues,
+    downloadSummary: String? = null,
+    onDeleteAllDownloads: (() -> Unit)? = null,
 ) {
     var picking by remember { mutableStateOf<QualityTarget?>(null) }
+    var confirmDeleteDownloads by remember { mutableStateOf(false) }
     var pickingSeek by remember { mutableStateOf<Boolean?>(null) } // true: 早送り, false: 巻き戻し
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
@@ -157,6 +161,27 @@ fun SettingsScreen(
             }
         }
 
+        if (downloadSummary != null) {
+            item { SettingsHeader("ダウンロード") }
+            item {
+                SettingsRow(
+                    "Wi-Fi のときだけダウンロード",
+                    summary = "モバイルデータのときは、Wi-Fi につながるまで待ちます",
+                    icon = Icons.Default.Wifi,
+                    onClick = { onChange { it.copy(downloadWifiOnly = !it.downloadWifiOnly) } },
+                    trailing = { Switch(checked = settings.downloadWifiOnly, onCheckedChange = { v -> onChange { it.copy(downloadWifiOnly = v) } }) },
+                )
+            }
+            item {
+                SettingsRow(
+                    "ダウンロードした曲をすべて削除",
+                    summary = downloadSummary,
+                    icon = Icons.Default.DeleteOutline,
+                    onClick = onDeleteAllDownloads?.let { { confirmDeleteDownloads = true } },
+                )
+            }
+        }
+
         item { SettingsHeader("再生画面") }
         item {
             SettingsRow(
@@ -205,6 +230,17 @@ fun SettingsScreen(
             confirmButton = { TextButton(onClick = { picking = null }) { Text("閉じる") } },
         )
     }
+    if (confirmDeleteDownloads) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteDownloads = false },
+            title = { Text("ダウンロードした曲をすべて削除しますか？") },
+            text = { Text("$downloadSummary を削除します。ダウンロード中の曲も中止します。") },
+            confirmButton = {
+                TextButton(onClick = { confirmDeleteDownloads = false; onDeleteAllDownloads?.invoke() }) { Text("削除") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteDownloads = false }) { Text("キャンセル") } },
+        )
+    }
     pickingSeek?.let { forward -> SeekSecondsDialog(forward, settings, onChange, onDismiss = { pickingSeek = null }) }
 }
 
@@ -238,7 +274,7 @@ private fun SeekSecondsDialog(forward: Boolean, settings: Settings, onChange: ((
 private enum class QualityTarget(val label: String, val icon: ImageVector, val note: String? = null) {
     Wifi("Wi-Fi", Icons.Default.Wifi),
     Mobile("モバイルデータ", Icons.Default.SignalCellularAlt),
-    Download("ダウンロード", Icons.Default.Download, note = "ダウンロード機能は今後追加予定");
+    Download("ダウンロード", Icons.Default.Download);
 
     fun get(s: Settings): StreamQuality = when (this) {
         Wifi -> s.qualityWifi

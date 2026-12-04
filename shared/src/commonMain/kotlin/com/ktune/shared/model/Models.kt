@@ -1,6 +1,9 @@
 package com.ktune.shared.model
 
+import kotlinx.serialization.Serializable
+
 /** 再生できる1曲。 */
+@Serializable
 data class Song(
     val videoId: String,
     val title: String,
@@ -62,6 +65,7 @@ data class AuthSession(
 )
 
 /** InnerTubeXが解決した再生用のストリーム情報。 */
+@Serializable
 data class ResolvedStream(
     val videoId: String,
     val url: String,

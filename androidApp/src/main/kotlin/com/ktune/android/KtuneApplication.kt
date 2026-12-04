@@ -3,6 +3,7 @@ package com.ktune.android
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.ktune.android.download.AppDownloads
 import com.ktune.android.playback.AudioEffects
 import com.ktune.android.session.PrefsPlayerConfigRepository
 import com.ktune.android.session.PrefsKeyValueStore
@@ -23,6 +24,8 @@ class KtuneApplication : Application() {
     lateinit var pinStore: PinStore
         private set
     lateinit var audioEffects: AudioEffects
+        private set
+    lateinit var downloads: AppDownloads
         private set
 
     /** 再生中の曲の音声の情報。再生サービスが書き、画面の「詳細」が読む。 */
@@ -45,6 +48,7 @@ class KtuneApplication : Application() {
                 applySession(sessionStore.load())
             }
         audioEffects = AudioEffects(this, settings)
+        downloads = AppDownloads(this, youTube, settings)
     }
 
     private fun isUnmeteredNetwork(): Boolean {

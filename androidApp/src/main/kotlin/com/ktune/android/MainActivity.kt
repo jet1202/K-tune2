@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
                         openOutputSwitcher = ::openOutputSwitcher,
                         equalizer = app.audioEffects.equalizerInfo,
                     playbackDetails = app.playbackDetails,
+                    downloads = app.downloads,
                     ),
                     onLoginClick = { showLogin = true },
                     onLogout = {

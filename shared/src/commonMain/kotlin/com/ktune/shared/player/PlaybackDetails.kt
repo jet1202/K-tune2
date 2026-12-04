@@ -14,4 +14,6 @@ data class PlaybackDetails(
     val gainDb: Double? = null,
     /** 小さい曲を持ち上げる量が、上限で打ち切られた。 */
     val gainLimited: Boolean = false,
+    /** ダウンロード済みのファイルから再生している。 */
+    val offline: Boolean = false,
 )

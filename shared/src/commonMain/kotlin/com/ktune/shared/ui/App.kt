@@ -62,6 +62,8 @@ import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.Song
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.player.PlaybackDetails
+import com.ktune.shared.download.Downloads
+import com.ktune.shared.download.DownloadStatus
 import kotlinx.coroutines.flow.StateFlow
 import com.ktune.shared.storage.PinStore
 import com.ktune.shared.settings.AppSettings
@@ -105,6 +107,8 @@ class PlatformFeatures(
     val equalizer: EqualizerInfo? = null,
     /** 再生中の曲の音声の情報（音質・正規化の量など）。 */
     val playbackDetails: StateFlow<PlaybackDetails?>? = null,
+    /** 曲のダウンロード。対応していない環境では null。 */
+    val downloads: Downloads? = null,
 )
 
 /**
@@ -128,6 +132,8 @@ fun KtuneApp(
         val playerState by player.state.collectAsState()
         val pins by pinStore.pins.collectAsState()
         val appSettings by settings.state.collectAsState()
+        val downloadEntries = platform.downloads?.entries?.collectAsState()?.value
+        val downloadStates = remember(downloadEntries) { downloadEntries?.associateBy { it.song.videoId } }
         val scope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
 
@@ -167,6 +173,21 @@ fun KtuneApp(
                 override fun showInfo(song: Song) {
                     infoSong = song
                 }
+
+                override fun download(songs: List<Song>) {
+                    val downloads = platform.downloads ?: return
+                    downloads.download(songs)
+                    val wifiOnly = settings.state.value.downloadWifiOnly
+                    toast(
+                        (if (songs.size == 1) "ダウンロードを開始しました" else "${songs.size}曲のダウンロードを開始しました") +
+                            if (wifiOnly) "（Wi-Fi のときだけ）" else "",
+                    )
+                }
+
+                override fun removeDownload(song: Song) {
+                    platform.downloads?.remove(listOf(song.videoId))
+                    toast("ダウンロードを削除しました")
+                }
             }
         }
 
@@ -190,7 +211,7 @@ fun KtuneApp(
             if (nowPlayingOpen) nowPlayingOpen = false else stack.removeLastOrNull()
         }
 
-        CompositionLocalProvider(LocalSongActions provides songActions) {
+        CompositionLocalProvider(LocalSongActions provides songActions, LocalDownloadStates provides downloadStates) {
             Box(Modifier.fillMaxSize()) {
                 val route = stack.lastOrNull()
                 // 開いているプレイリストの読み込み結果（上部バーのメニューでも使う）
@@ -254,6 +275,7 @@ fun KtuneApp(
                                             onPlayNext = { withFullSongs { songActions.playNext(it) } },
                                             onAddToQueue = { withFullSongs { songActions.addToQueue(it) } },
                                             onAddToQueueShuffled = { withFullSongs { songActions.addToQueue(it.shuffled()) } },
+                                            onDownloadAll = platform.downloads?.let { { withFullSongs { songActions.download(it) } } },
                                         )
                                     }
                                 },
@@ -306,6 +328,11 @@ fun KtuneApp(
                                 onOpenEqualizer = { stack += Route.Equalizer },
                                 appVersion = platform.appVersion,
                                 contentPadding = listPadding,
+                                downloadSummary = downloadEntries?.let { list ->
+                                    val done = list.filter { it.status == DownloadStatus.Completed }
+                                    "${done.size}曲・${formatBytes(done.sumOf { it.bytes })}"
+                                },
+                                onDeleteAllDownloads = platform.downloads?.let { d -> { d.removeAll(); toast("ダウンロードした曲をすべて削除しました") } },
                             )
                             Route.Equalizer -> EqualizerScreen(
                                 settings = appSettings,
@@ -346,6 +373,12 @@ fun KtuneApp(
                                     onLogin = onLoginClick,
                                     onOpen = { openItem(it) },
                                     contentPadding = listPadding,
+                                    downloads = downloadEntries,
+                                    currentVideoId = playerState.current?.videoId,
+                                    onPlayDownloads = { songs, index, shuffle ->
+                                        if (shuffle) player.playQueue(songs, 0, shuffle = true) else playFromList(songs, index)
+                                    },
+                                    onRetryDownload = { songActions.download(listOf(it)) },
                                 )
                             }
                         }
