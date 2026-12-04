@@ -98,6 +98,7 @@ private sealed interface Route {
     data object Equalizer : Route
     data object LyricsSources : Route
     data object SongSources : Route
+    data object Licenses : Route
     data class LocalPlaylist(val id: String) : Route
     data class SmbFolder(val serverId: String, val path: String) : Route
 }
@@ -290,6 +291,7 @@ fun KtuneApp(
                                             Route.Equalizer -> "イコライザー・バランス"
                                             Route.LyricsSources -> "歌詞の取得元"
                                             Route.SongSources -> "曲の取得元"
+                                            Route.Licenses -> "オープンソースライセンス"
                                             is Route.LocalPlaylist -> playlistStore.get(route.id)?.name.orEmpty()
                                             is Route.SmbFolder -> route.path.substringAfterLast('/').ifBlank {
                                                 smbServers?.firstOrNull { it.id == route.serverId }?.name.orEmpty()
@@ -413,6 +415,7 @@ fun KtuneApp(
                                 onOpenEqualizer = { stack += Route.Equalizer },
                                 onOpenLyricsSources = { stack += Route.LyricsSources },
                                 onOpenSongSources = { stack += Route.SongSources },
+                                onOpenLicenses = { stack += Route.Licenses },
                                 appVersion = platform.appVersion,
                                 contentPadding = listPadding,
                                 downloadSummary = downloadEntries?.let { list ->
@@ -438,6 +441,7 @@ fun KtuneApp(
                                     )
                                 }
                             }
+                            Route.Licenses -> LicensesScreen(contentPadding = listPadding)
                             Route.LyricsSources -> LyricsSourcesScreen(
                                 settings = appSettings,
                                 onChange = settings::update,

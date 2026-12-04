@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.Palette
@@ -158,6 +159,7 @@ fun SettingsScreen(
     onOpenEqualizer: () -> Unit,
     onOpenLyricsSources: () -> Unit,
     onOpenSongSources: () -> Unit,
+    onOpenLicenses: () -> Unit,
     appVersion: String,
     contentPadding: PaddingValues,
     downloadSummary: String? = null,
@@ -211,6 +213,17 @@ fun SettingsScreen(
                 onClick = { onChange { it.copy(normalizeVolume = !it.normalizeVolume) } },
                 trailing = {
                     Switch(checked = settings.normalizeVolume, onCheckedChange = { v -> onChange { it.copy(normalizeVolume = v) } })
+                },
+            )
+        }
+        item {
+            SettingsRow(
+                "音量を一定にする",
+                summary = "1曲の中で、小さい所を持ち上げ、大きい所を抑えて、音量の変化を少なくします。小さい音で聞くときや、周りがうるさいときに向いています",
+                icon = Icons.Default.Compress,
+                onClick = { onChange { it.copy(stableVolume = !it.stableVolume) } },
+                trailing = {
+                    Switch(checked = settings.stableVolume, onCheckedChange = { v -> onChange { it.copy(stableVolume = v) } })
                 },
             )
         }
@@ -309,6 +322,7 @@ fun SettingsScreen(
         item { SettingsHeader("情報") }
         item { SettingsRow("バージョン", summary = appVersion) }
         item { SettingsRow("ソースコード", summary = "github.com/jet1202/K-tune2（GPL-3.0）") }
+        item { SettingsRow("オープンソースライセンス", summary = "使っているライブラリとそのライセンス", onClick = onOpenLicenses) }
     }
 
     picking?.let { target ->

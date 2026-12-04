@@ -355,6 +355,14 @@ private fun DetailsPanel(
                     else -> signedDb(details.gainDb)
                 },
             )
+            InfoLine(
+                "音量の一定化（1曲の中）",
+                when {
+                    !settings.stableVolume -> "オフ"
+                    details?.stableGainDb == null -> "オン"
+                    else -> "オン（今 ${signedDb(details.stableGainDb)}）"
+                },
+            )
 
             if (loadLyrics != null) {
                 DetailsHeader("歌詞")

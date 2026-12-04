@@ -16,4 +16,6 @@ data class PlaybackDetails(
     val gainLimited: Boolean = false,
     /** ダウンロード済みのファイルから再生している。 */
     val offline: Boolean = false,
+    /** 「音量を一定にする」で、今かけている量（dB）。オフなら null。 */
+    val stableGainDb: Double? = null,
 )

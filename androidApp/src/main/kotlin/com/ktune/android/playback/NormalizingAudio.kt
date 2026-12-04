@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
+import com.ktune.shared.player.VolumeLeveler
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -22,6 +23,7 @@ import kotlin.math.pow
 /**
  * 音量の正規化を、音声データそのものにかける。
  * 曲ごとの量は、その曲の最初の音が来る前に切り替えるので、出だしから正規化された音になる。
+ * 「音量を一定にする」がオンなら、1曲の中の音量の変化も小さくする（[VolumeLeveler]）。
  * 持ち上げるときは、音が割れないように大きすぎる所だけを抑える（リミッター）。
  * 16bit の音声だけが対象で、それ以外はそのまま通す。
  */
@@ -29,6 +31,19 @@ import kotlin.math.pow
 class GainAudioProcessor : BaseAudioProcessor() {
     /** 設定で正規化がオンか。途中で切り替えたら、なめらかに移る。 */
     @Volatile var enabled: Boolean = true
+
+    /** 設定で「音量を一定にする」がオンか。途中で切り替えたら、なめらかに移る。 */
+    @Volatile var stable: Boolean = false
+
+    private val leveler = VolumeLeveler()
+    private var levelerOn = false
+    /** 一定化をどれだけ効かせるか（0〜1）。オン・オフの切り替えをなめらかにする。 */
+    private var stableMix = 0f
+    /** 最後に一定化でかけた倍率。オフにしたとき、ここから元に戻す。 */
+    private var lastLevel = 1f
+
+    /** 今、一定化でかけている量（dB）。オフなら null。表示用。 */
+    val stableGainDb: Float? get() = if (stable) leveler.currentGainDb * stableMix else null
 
     /** 今の曲の正規化の量（dB）。null なら正規化しない。 */
     private var itemGainDb: Double? = null
@@ -43,6 +58,7 @@ class GainAudioProcessor : BaseAudioProcessor() {
         itemGainDb = gainDb
         currentGain = targetGain()
         envelope = 1f
+        leveler.reset()
     }
 
     private fun targetGain(): Float {
@@ -53,6 +69,7 @@ class GainAudioProcessor : BaseAudioProcessor() {
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) return AudioFormat.NOT_SET
         channelCount = inputAudioFormat.channelCount
+        leveler.configure(inputAudioFormat.sampleRate)
         return inputAudioFormat
     }
 
@@ -64,7 +81,10 @@ class GainAudioProcessor : BaseAudioProcessor() {
         inputBuffer.get(scratch, 0, size)
         val output = replaceOutputBuffer(size)
         val target = targetGain()
-        if (target == 1f && currentGain == 1f && envelope == 1f) {
+        val stableOn = stable
+        if (stableOn && !levelerOn) leveler.reset()
+        levelerOn = stableOn
+        if (target == 1f && currentGain == 1f && envelope == 1f && !stableOn && stableMix == 0f) {
             output.put(scratch, 0, size)
             output.flip()
             return
@@ -76,9 +96,22 @@ class GainAudioProcessor : BaseAudioProcessor() {
             // 設定の切り替えでは、プツッと鳴らないよう少しずつ近づける
             currentGain += (target - currentGain) * RAMP
             if (abs(target - currentGain) < 1e-4f) currentGain = target
-            var peak = 0f
+            var sum = 0f
             for (c in 0 until channelCount) {
                 val v = src.short * currentGain
+                frame[c] = v
+                sum += v
+            }
+            // 音量の一定化。測るのは正規化したあとの音
+            stableMix += ((if (stableOn) 1f else 0f) - stableMix) * RAMP
+            if (abs(stableMix - (if (stableOn) 1f else 0f)) < 1e-4f) stableMix = if (stableOn) 1f else 0f
+            val level = if (stableMix > 0f) {
+                val g = if (stableOn) leveler.next(sum / channelCount / 32768f).also { lastLevel = it } else lastLevel
+                1f + (g - 1f) * stableMix
+            } else 1f
+            var peak = 0f
+            for (c in 0 until channelCount) {
+                val v = frame[c] * level
                 frame[c] = v
                 peak = maxOf(peak, abs(v))
             }

@@ -49,6 +49,8 @@ data class Settings(
     val qualityDownload: StreamQuality = StreamQuality.High,
     /** 曲ごとの音量の差をなくす（ラウドネスノーマライズ）。 */
     val normalizeVolume: Boolean = true,
+    /** 1曲の中の音量の変化を小さくする（小さい所を持ち上げ、大きい所を抑える）。 */
+    val stableVolume: Boolean = false,
     /** 左右の音を混ぜて、両耳から同じ音を出す。 */
     val mono: Boolean = false,
     /** 左右のバランス。-1 で左だけ、0 で中央、1 で右だけ。 */

@@ -36,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -53,7 +54,10 @@ class MusicService : MediaSessionService() {
         val app = application as KtuneApplication
         val youTube = app.youTube
         val channels = ChannelAudioProcessor()
-        val gain = GainAudioProcessor().apply { enabled = app.settings.state.value.normalizeVolume }
+        val gain = GainAudioProcessor().apply {
+            enabled = app.settings.state.value.normalizeVolume
+            stable = app.settings.state.value.stableVolume
+        }
         // ダウンロード済みの曲は、ダウンロードしたときの音源の情報を使う（通信しない）
         val streamInfo: suspend (String) -> ResolvedStream? = { id ->
             // 共有フォルダの曲には YouTube の音源の情報がない
@@ -131,7 +135,18 @@ class MusicService : MediaSessionService() {
                 channels.mono = s.mono
                 channels.balance = s.balance
                 gain.enabled = s.normalizeVolume
+                gain.stable = s.stableVolume
                 normalizer.apply()
+            }
+        }
+        // 「音量を一定にする」で今かけている量を、詳細の画面に出す
+        scope.launch {
+            while (true) {
+                delay(500)
+                val now = gain.stableGainDb?.toDouble()
+                app.playbackDetails.update { d ->
+                    if (d == null || d.videoId != player.currentMediaItem?.mediaId || d.stableGainDb == now) d else d.copy(stableGainDb = now)
+                }
             }
         }
         player.addListener(Autoplay(player, youTube, (application as KtuneApplication).settings, scope))
