@@ -63,9 +63,11 @@ class MainActivity : ComponentActivity() {
                     youTube = app.youTube,
                     player = player,
                     pinStore = app.pinStore,
+                    settings = app.settings,
                     platform = PlatformFeatures(
                         appVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
                         openOutputSwitcher = ::openOutputSwitcher,
+                        equalizer = app.audioEffects.equalizerInfo,
                     ),
                     onLoginClick = { showLogin = true },
                     onLogout = {

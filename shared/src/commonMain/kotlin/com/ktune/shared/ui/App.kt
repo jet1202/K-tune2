@@ -62,6 +62,8 @@ import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.Song
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.storage.PinStore
+import com.ktune.shared.settings.AppSettings
+import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.youtube.YouTubeMusic
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -78,6 +80,7 @@ private sealed interface Route {
     data class Collection(val item: MusicItem.CollectionItem) : Route
     data object Account : Route
     data object Settings : Route
+    data object Equalizer : Route
 }
 
 val KtuneDarkColors: ColorScheme = darkColorScheme(
@@ -96,6 +99,8 @@ class PlatformFeatures(
     val appVersion: String = "",
     /** 再生デバイス（スピーカー・Bluetoothなど）を選ぶ画面を開く。 */
     val openOutputSwitcher: (() -> Unit)? = null,
+    /** 端末のイコライザー。無ければ null。 */
+    val equalizer: EqualizerInfo? = null,
 )
 
 /**
@@ -108,6 +113,7 @@ fun KtuneApp(
     youTube: YouTubeMusic,
     player: PlayerController,
     pinStore: PinStore,
+    settings: AppSettings,
     onLoginClick: () -> Unit,
     onLogout: () -> Unit,
     platform: PlatformFeatures = PlatformFeatures(),
@@ -117,6 +123,7 @@ fun KtuneApp(
         val session by youTube.session.collectAsState()
         val playerState by player.state.collectAsState()
         val pins by pinStore.pins.collectAsState()
+        val appSettings by settings.state.collectAsState()
         val scope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
 
@@ -209,6 +216,7 @@ fun KtuneApp(
                                             is Route.Collection -> route.item.title
                                             Route.Account -> "アカウントの管理"
                                             Route.Settings -> "設定"
+                                            Route.Equalizer -> "イコライザー"
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -288,7 +296,17 @@ fun KtuneApp(
                                 contentPadding = listPadding,
                             )
                             Route.Settings -> SettingsScreen(
+                                settings = appSettings,
+                                onChange = settings::update,
+                                equalizerAvailable = platform.equalizer != null,
+                                onOpenEqualizer = { stack += Route.Equalizer },
                                 appVersion = platform.appVersion,
+                                contentPadding = listPadding,
+                            )
+                            Route.Equalizer -> EqualizerScreen(
+                                settings = appSettings,
+                                onChange = settings::update,
+                                info = platform.equalizer,
                                 contentPadding = listPadding,
                             )
                             null -> when (tab) {

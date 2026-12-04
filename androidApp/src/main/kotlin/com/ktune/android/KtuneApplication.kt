@@ -1,6 +1,9 @@
 package com.ktune.android
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import com.ktune.android.playback.AudioEffects
 import com.ktune.android.session.PrefsPlayerConfigRepository
 import com.ktune.android.session.PrefsKeyValueStore
 import com.ktune.android.session.PrefsSessionStore
@@ -17,6 +20,8 @@ class KtuneApplication : Application() {
         private set
     lateinit var pinStore: PinStore
         private set
+    lateinit var audioEffects: AudioEffects
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -26,6 +31,20 @@ class KtuneApplication : Application() {
         pinStore = PinStore(store)
         // applySession の中で再生の準備（prewarm）も裏で始まる
         youTube = YouTubeMusic(playerConfigRepository = PrefsPlayerConfigRepository(this))
-            .apply { applySession(sessionStore.load()) }
+            .apply {
+                // Wi-Fi など従量制でない回線か、モバイルデータかで音質を切り替える
+                qualityProvider = {
+                    val s = settings.state.value
+                    if (isUnmeteredNetwork()) s.qualityWifi else s.qualityMobile
+                }
+                applySession(sessionStore.load())
+            }
+        audioEffects = AudioEffects(this, settings)
+    }
+
+    private fun isUnmeteredNetwork(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 }

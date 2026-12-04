@@ -5,20 +5,69 @@ import com.ktune.shared.storage.KeyValueStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
-/** アプリの設定。再生サービスからも読むので、画面とは別に持つ。 */
+/** 音源の音質。 */
+@Serializable
+enum class StreamQuality(val label: String, val description: String) {
+    High("高音質", "いちばん音質の良い音源"),
+    Auto("自動", "YouTube に任せる"),
+    Low("低音質", "通信量を節約"),
+}
+
+/** アプリの設定。画面と再生サービスの両方から読む。 */
+@Serializable
+data class Settings(
+    val endAction: EndAction = EndAction.Autoplay,
+    val qualityWifi: StreamQuality = StreamQuality.High,
+    val qualityMobile: StreamQuality = StreamQuality.Auto,
+    val qualityDownload: StreamQuality = StreamQuality.High,
+    /** 曲ごとの音量の差をなくす（ラウドネスノーマライズ）。 */
+    val normalizeVolume: Boolean = true,
+    /** 左右の音を混ぜて、両耳から同じ音を出す。 */
+    val mono: Boolean = false,
+    val equalizerEnabled: Boolean = false,
+    /** 各バンドの強さ（ミリベル）。空ならフラット。 */
+    val equalizerLevels: List<Int> = emptyList(),
+    /** 選んだプリセットの番号。手で調整したら -1。 */
+    val equalizerPreset: Int = -1,
+)
+
 class AppSettings(private val store: KeyValueStore) {
-    private val _endAction = MutableStateFlow(
-        store.getString(KEY_END_ACTION)?.let { name -> EndAction.entries.firstOrNull { it.name == name } } ?: EndAction.Autoplay,
-    )
-    val endAction: StateFlow<EndAction> = _endAction.asStateFlow()
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<Settings> = _state.asStateFlow()
 
-    fun setEndAction(action: EndAction) {
-        _endAction.value = action
-        store.putString(KEY_END_ACTION, action.name)
+    fun update(transform: (Settings) -> Settings) {
+        _state.update(transform)
+        store.putString(KEY, json.encodeToString(Settings.serializer(), _state.value))
+    }
+
+    fun setEndAction(action: EndAction) = update { it.copy(endAction = action) }
+
+    private fun load(): Settings {
+        store.getString(KEY)?.let { saved ->
+            runCatching { return json.decodeFromString(Settings.serializer(), saved) }
+        }
+        // v0.3 までは「キューの最後まで再生したら」だけを別に保存していた
+        val oldEndAction = store.getString(OLD_KEY_END_ACTION)?.let { name -> EndAction.entries.firstOrNull { it.name == name } }
+        return Settings(endAction = oldEndAction ?: EndAction.Autoplay)
     }
 
     private companion object {
-        const val KEY_END_ACTION = "end_action"
+        const val KEY = "settings"
+        const val OLD_KEY_END_ACTION = "end_action"
     }
+}
+
+/** 端末のイコライザーの情報。プラットフォームごとに実装する。 */
+interface EqualizerInfo {
+    /** 各バンドの中心周波数（Hz）。 */
+    val bandFrequencies: List<Int>
+    /** 調整できる範囲（ミリベル）。 */
+    val levelRange: IntRange
+    val presetNames: List<String>
+    fun presetLevels(index: Int): List<Int>
 }

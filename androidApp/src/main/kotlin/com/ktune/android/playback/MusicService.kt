@@ -1,6 +1,7 @@
 package com.ktune.android.playback
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -8,6 +9,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
@@ -21,6 +25,7 @@ import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.youtube.YouTubeMusic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -33,8 +38,21 @@ class MusicService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val youTube = (application as KtuneApplication).youTube
-        val player = ExoPlayer.Builder(this)
+        val app = application as KtuneApplication
+        val youTube = app.youTube
+        val mono = MonoAudioProcessor()
+        // 左右の音を混ぜる処理（モノラル）を、音声の出力の手前に入れる
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setAudioProcessors(arrayOf(mono))
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .build()
+        }
+        val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(YouTubeDataSource.Factory(youTube)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -57,7 +75,17 @@ class MusicService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        // イコライザー・音量の正規化と同じ音声セッションで再生する
+        player.audioSessionId = app.audioEffects.audioSessionId
         player.addListener(NextTrackPreloader(player, youTube))
+        val normalizer = VolumeNormalizer(player, youTube, app.audioEffects, scope)
+        player.addListener(normalizer)
+        scope.launch {
+            app.settings.state.collect { s ->
+                mono.mono = s.mono
+                normalizer.apply()
+            }
+        }
         player.addListener(Autoplay(player, youTube, (application as KtuneApplication).settings, scope))
 
         val openApp = PendingIntent.getActivity(
@@ -140,7 +168,7 @@ private class Autoplay(
     }
 
     private fun maybeExtend() {
-        if (settings.endAction.value != EndAction.Autoplay || player.repeatMode != Player.REPEAT_MODE_OFF) return
+        if (settings.state.value.endAction != EndAction.Autoplay || player.repeatMode != Player.REPEAT_MODE_OFF) return
         val count = player.mediaItemCount
         if (count == 0 || player.currentMediaItemIndex != count - 1) return
         val seed = player.currentMediaItem?.mediaId ?: return
@@ -158,6 +186,28 @@ private class Autoplay(
                     player.play()
                 }
             }
+        }
+    }
+}
+
+/** 曲が変わるたびに、その曲の大きさに合わせて音量をそろえる。 */
+private class VolumeNormalizer(
+    private val player: Player,
+    private val youTube: YouTubeMusic,
+    private val effects: AudioEffects,
+    private val scope: CoroutineScope,
+) : Player.Listener {
+    private var job: Job? = null
+
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = apply()
+
+    fun apply() {
+        val videoId = player.currentMediaItem?.mediaId ?: return
+        job?.cancel()
+        job = scope.launch {
+            // 再生URLの取得時に一緒に届く値。たいていは取得済みなので通信は起きない
+            val loudness = runCatching { youTube.resolveStream(videoId).loudnessDb }.getOrNull()
+            if (player.currentMediaItem?.mediaId == videoId) player.volume = effects.normalize(loudness)
         }
     }
 }

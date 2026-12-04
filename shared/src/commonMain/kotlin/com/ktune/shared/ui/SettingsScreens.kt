@@ -1,7 +1,10 @@
 package com.ktune.shared.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,20 +13,48 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.model.AccountInfo
+import com.ktune.shared.settings.EqualizerInfo
+import com.ktune.shared.settings.Settings
+import com.ktune.shared.settings.StreamQuality
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** 「アカウントの管理」画面。 */
 @Composable
@@ -49,9 +80,9 @@ fun AccountScreen(
                 HorizontalDivider()
             }
         }
-        item { SettingsRow("アカウントを追加", icon = { Icon(Icons.Default.PersonAdd, null) }, onClick = onAddAccount) }
+        item { SettingsRow("アカウントを追加", icon = Icons.Default.PersonAdd, onClick = onAddAccount) }
         if (isLoggedIn) {
-            item { SettingsRow("ログアウト", icon = { Icon(Icons.AutoMirrored.Filled.Logout, null) }, onClick = onLogout) }
+            item { SettingsRow("ログアウト", icon = Icons.AutoMirrored.Filled.Logout, onClick = onLogout) }
         }
     }
 }
@@ -59,13 +90,211 @@ fun AccountScreen(
 /** 設定画面。 */
 @Composable
 fun SettingsScreen(
+    settings: Settings,
+    onChange: ((Settings) -> Settings) -> Unit,
+    equalizerAvailable: Boolean,
+    onOpenEqualizer: () -> Unit,
     appVersion: String,
     contentPadding: PaddingValues,
 ) {
+    var picking by remember { mutableStateOf<QualityTarget?>(null) }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        item { SettingsHeader("音質") }
+        QualityTarget.entries.forEach { target ->
+            item {
+                SettingsRow(
+                    target.label,
+                    summary = target.get(settings).label + (target.note?.let { "（$it）" } ?: ""),
+                    icon = target.icon,
+                    onClick = { picking = target },
+                )
+            }
+        }
+
+        item { SettingsHeader("音声") }
+        item {
+            SettingsRow(
+                "音量の正規化",
+                summary = "曲ごとの音量の差をそろえて、どの曲も同じくらいの大きさで再生します",
+                icon = Icons.Default.GraphicEq,
+                onClick = { onChange { it.copy(normalizeVolume = !it.normalizeVolume) } },
+                trailing = {
+                    Switch(checked = settings.normalizeVolume, onCheckedChange = { v -> onChange { it.copy(normalizeVolume = v) } })
+                },
+            )
+        }
+        item {
+            SettingsRow(
+                "イコライザー",
+                summary = when {
+                    !equalizerAvailable -> "この端末では使えません"
+                    settings.equalizerEnabled -> "オン"
+                    else -> "オフ"
+                },
+                icon = Icons.Default.Equalizer,
+                onClick = if (equalizerAvailable) onOpenEqualizer else null,
+            )
+        }
+        item {
+            SettingsRow("出力", summary = "モノラルにすると、左右の音を混ぜて両耳から同じ音を出します", icon = Icons.Default.Headphones)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 8.dp)) {
+                listOf(false to "ステレオ", true to "モノラル").forEachIndexed { i, (mono, label) ->
+                    SegmentedButton(
+                        selected = settings.mono == mono,
+                        onClick = { onChange { it.copy(mono = mono) } },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text(label, maxLines = 1) }
+                }
+            }
+        }
+
         item { SettingsHeader("情報") }
         item { SettingsRow("バージョン", summary = appVersion) }
         item { SettingsRow("ソースコード", summary = "github.com/jet1202/K-tune2（GPL-3.0）") }
+    }
+
+    picking?.let { target ->
+        AlertDialog(
+            onDismissRequest = { picking = null },
+            title = { Text("${target.label}の音質") },
+            text = {
+                Column {
+                    StreamQuality.entries.forEach { q ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onChange { target.set(it, q) }; picking = null }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = target.get(settings) == q, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(q.label, style = MaterialTheme.typography.bodyLarge)
+                                Text(q.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { picking = null }) { Text("閉じる") } },
+        )
+    }
+}
+
+private enum class QualityTarget(val label: String, val icon: ImageVector, val note: String? = null) {
+    Wifi("Wi-Fi", Icons.Default.Wifi),
+    Mobile("モバイルデータ", Icons.Default.SignalCellularAlt),
+    Download("ダウンロード", Icons.Default.Download, note = "ダウンロード機能は今後追加予定");
+
+    fun get(s: Settings): StreamQuality = when (this) {
+        Wifi -> s.qualityWifi
+        Mobile -> s.qualityMobile
+        Download -> s.qualityDownload
+    }
+
+    fun set(s: Settings, q: StreamQuality): Settings = when (this) {
+        Wifi -> s.copy(qualityWifi = q)
+        Mobile -> s.copy(qualityMobile = q)
+        Download -> s.copy(qualityDownload = q)
+    }
+}
+
+/** イコライザー画面。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EqualizerScreen(
+    settings: Settings,
+    onChange: ((Settings) -> Settings) -> Unit,
+    info: EqualizerInfo?,
+    contentPadding: PaddingValues,
+) {
+    if (info == null) {
+        Text(
+            "この端末ではイコライザーを使えません",
+            modifier = Modifier.fillMaxWidth().padding(32.dp),
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    val bands = info.bandFrequencies.size
+    val levels = settings.equalizerLevels.takeIf { it.size == bands } ?: List(bands) { 0 }
+    val enabled = settings.equalizerEnabled
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        item {
+            SettingsRow(
+                "イコライザーを使う",
+                onClick = { onChange { it.copy(equalizerEnabled = !it.equalizerEnabled) } },
+                trailing = { Switch(checked = enabled, onCheckedChange = { v -> onChange { it.copy(equalizerEnabled = v) } }) },
+            )
+        }
+        item { SettingsHeader("プリセット") }
+        item {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                info.presetNames.forEachIndexed { i, name ->
+                    FilterChip(
+                        selected = settings.equalizerPreset == i,
+                        enabled = enabled,
+                        onClick = { onChange { it.copy(equalizerPreset = i, equalizerLevels = info.presetLevels(i)) } },
+                        label = { Text(name) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    )
+                }
+            }
+        }
+        item { SettingsHeader("調整") }
+        itemsIndexed(info.bandFrequencies) { i, hz ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(formatHz(hz), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(64.dp))
+                Slider(
+                    value = levels[i].toFloat(),
+                    onValueChange = { v ->
+                        onChange { s ->
+                            val current = s.equalizerLevels.takeIf { it.size == bands } ?: List(bands) { 0 }
+                            s.copy(equalizerLevels = current.toMutableList().also { it[i] = v.roundToInt() }, equalizerPreset = -1)
+                        }
+                    },
+                    valueRange = info.levelRange.first.toFloat()..info.levelRange.last.toFloat(),
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    formatDb(levels[i]),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(56.dp),
+                )
+            }
+        }
+        item {
+            OutlinedButton(
+                onClick = { onChange { it.copy(equalizerLevels = List(bands) { 0 }, equalizerPreset = -1) } },
+                enabled = enabled,
+                modifier = Modifier.padding(16.dp),
+            ) { Text("フラットに戻す") }
+        }
+    }
+}
+
+private fun formatHz(hz: Int): String = if (hz >= 1000) {
+    val k = hz / 1000.0
+    if (k == k.toInt().toDouble()) "${k.toInt()}kHz" else "${(k * 10).roundToInt() / 10.0}kHz"
+} else "${hz}Hz"
+
+private fun formatDb(millibels: Int): String {
+    val db = millibels / 100.0
+    val rounded = (abs(db) * 10).roundToInt() / 10.0
+    return when {
+        millibels > 0 -> "+${rounded}dB"
+        millibels < 0 -> "-${rounded}dB"
+        else -> "0dB"
     }
 }
 
@@ -83,7 +312,7 @@ fun SettingsHeader(text: String) {
 fun SettingsRow(
     title: String,
     summary: String? = null,
-    icon: (@Composable () -> Unit)? = null,
+    icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -94,13 +323,16 @@ fun SettingsRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            icon()
+            Icon(icon, null)
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        trailing?.invoke()
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
+        }
     }
 }

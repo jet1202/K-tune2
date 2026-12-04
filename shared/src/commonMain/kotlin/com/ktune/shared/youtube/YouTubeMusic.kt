@@ -13,6 +13,7 @@ import com.metrolist.innertubex.cipher.PlayerConfigRepository
 import com.metrolist.innertubex.cipher.RemotePlayerConfigStore
 import com.metrolist.innertubex.cipher.YouTubeCipherService
 import com.metrolist.innertubex.extraction.AudioQuality
+import com.ktune.shared.settings.StreamQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
@@ -162,10 +163,13 @@ class YouTubeMusic(
      * 別の曲どうしは並行して取得する。
      */
     suspend fun resolveStream(videoId: String): ResolvedStream {
+        val quality = qualityProvider()
         val job = streamMutex.withLock {
             val now = Clock.System.now().toEpochMilliseconds()
-            streamCache[videoId]?.takeIf { (it.expiresAtEpochMs ?: Long.MAX_VALUE) - now > 60_000 }?.let { return it }
-            inFlight[videoId] ?: scope.async { extract(videoId) }.also { inFlight[videoId] = it }
+            streamCache[videoId]
+                ?.takeIf { it.quality == quality.name && (it.expiresAtEpochMs ?: Long.MAX_VALUE) - now > 60_000 }
+                ?.let { return it }
+            inFlight[videoId] ?: scope.async { extract(videoId, quality) }.also { inFlight[videoId] = it }
         }
         try {
             val resolved = job.await()
@@ -176,14 +180,23 @@ class YouTubeMusic(
         }
     }
 
-    private suspend fun extract(videoId: String): ResolvedStream {
+    /**
+     * 今の通信状態で使う音質。Android では Wi-Fi かモバイルデータかで設定を切り替える。
+     */
+    var qualityProvider: () -> StreamQuality = { StreamQuality.High }
+
+    private suspend fun extract(videoId: String, quality: StreamQuality): ResolvedStream {
         val excluded = mutableSetOf<String>()
         repeat(3) {
             val stream = extractor.extract(
                 videoId = videoId,
                 hints = ContentHints(wantVideo = false),
                 excludedClients = excluded,
-                audioQuality = AudioQuality.HIGH,
+                audioQuality = when (quality) {
+                    StreamQuality.High -> AudioQuality.HIGH
+                    StreamQuality.Auto -> AudioQuality.AUTO
+                    StreamQuality.Low -> AudioQuality.LOW
+                },
             ) ?: error("再生できるストリームが見つかりませんでした")
 
             // SABR方式（独自の分割配信）はまだ未対応なので、別のクライアントで取り直す
@@ -199,6 +212,8 @@ class YouTubeMusic(
                 mimeType = stream.mimeType,
                 chunkSize = stream.rangeChunkSizeBytes.coerceIn(256L * 1024, 1024L * 1024),
                 expiresAtEpochMs = stream.expiresAt?.toEpochMilliseconds(),
+                loudnessDb = stream.loudnessDb ?: stream.perceptualLoudnessDb,
+                quality = quality.name,
             )
         }
         error("対応している形式のストリームが見つかりませんでした")

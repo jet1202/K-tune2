@@ -70,4 +70,7 @@ data class ResolvedStream(
     val mimeType: String?,
     val chunkSize: Long,
     val expiresAtEpochMs: Long?,
+    /** 基準の音量との差（dB）。プラスなら基準より大きい。 */
+    val loudnessDb: Double? = null,
+    val quality: String = "",
 )

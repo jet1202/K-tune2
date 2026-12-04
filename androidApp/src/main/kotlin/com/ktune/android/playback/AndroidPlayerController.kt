@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
  */
 class AndroidPlayerController(context: Context, private val settings: AppSettings) : PlayerController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val _state = MutableStateFlow(PlayerState(endAction = settings.endAction.value))
+    private val _state = MutableStateFlow(PlayerState(endAction = settings.state.value.endAction))
     override val state: StateFlow<PlayerState> = _state.asStateFlow()
 
     private var controller: MediaController? = null
@@ -58,7 +58,7 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
             pending.clear()
             refresh()
         }
-        scope.launch { settings.endAction.collect { refresh() } }
+        scope.launch { settings.state.collect { refresh() } }
     }
 
     private fun withController(action: MediaController.() -> Unit) {
@@ -160,7 +160,7 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
     private fun applyRepeatMode(c: MediaController, repeatOne: Boolean) {
         c.repeatMode = when {
             repeatOne -> Player.REPEAT_MODE_ONE
-            settings.endAction.value == EndAction.RepeatQueue -> Player.REPEAT_MODE_ALL
+            settings.state.value.endAction == EndAction.RepeatQueue -> Player.REPEAT_MODE_ALL
             else -> Player.REPEAT_MODE_OFF
         }
     }
@@ -172,7 +172,7 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
 
     private fun refresh() {
         val c = controller ?: run {
-            _state.value = _state.value.copy(endAction = settings.endAction.value)
+            _state.value = _state.value.copy(endAction = settings.state.value.endAction)
             return
         }
         val queue = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
@@ -187,7 +187,7 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
             queue = queue,
             currentIndex = c.currentMediaItemIndex,
             repeatOne = c.repeatMode == Player.REPEAT_MODE_ONE,
-            endAction = settings.endAction.value,
+            endAction = settings.state.value.endAction,
             error = lastError,
         )
         updateProgressPolling(c.isPlaying)
