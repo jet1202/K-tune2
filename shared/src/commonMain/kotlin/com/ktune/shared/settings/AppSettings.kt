@@ -83,8 +83,6 @@ data class Settings(
     /** 曲の音声を取る順番。 */
     val songSources: List<SourceEntry> = SourceIds.songBuiltins.map { SourceEntry(it) },
     val songAddons: List<SongAddon> = emptyList(),
-    /** 再生中の曲を Discord のプロフィールに出す（PC 版）。 */
-    val discordPresence: Boolean = true,
     /** 起動したときに、新しいバージョンがあるか調べて知らせる。 */
     val checkUpdates: Boolean = true,
     /** 「この版は通知しない」を選んだバージョン（例：v0.10.2）。 */

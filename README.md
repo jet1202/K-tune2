@@ -1,7 +1,7 @@
 # K-tune2
 
-Android と PC（Windows・Mac・Linux）向けの、シンプルな YouTube Music クライアントです。
-Kotlin Multiplatform + Compose Multiplatform で作っていて、画面と機能は Android 版と PC 版で共通です。
+Android向けの、シンプルな YouTube Music クライアントです。
+Kotlin Multiplatform + Compose Multiplatform で作っています。
 
 > [!NOTE]
 > 個人開発の非公式アプリです。Google / YouTube とは関係ありません。
@@ -36,33 +36,17 @@ Kotlin Multiplatform + Compose Multiplatform で作っていて、画面と機�
 - 設定の「オープンソースライセンス」で、使っているライブラリとそのライセンスを表示
 - 新しいバージョンのお知らせ（起動したときに GitHub のリリースを確認。「この版は通知しない」も選べる。設定でオフにできる）
 
-### PC版
-
-上の機能は PC 版でも同じように使えます。PC 版ならではの点：
-
-- ログインはアプリ内のブラウザ（Chromium）で行う。初めてログインするときに、ブラウザ（約150MB）をダウンロードする
-- 音声は FFmpeg（同梱）でデコードし、正規化・音量の一定化・イコライザー・バランス・モノラルはアプリ内で処理する。イコライザーのバンドとプリセットは Android の標準と同じ
-- 再生デバイスは、PC の音声出力の一覧から選ぶ
-- 窓を閉じても再生中ならタスクトレイに残って再生を続ける。トレイのメニューから再生・一時停止・曲送り
-- キーボードのメディアキー（再生・一時停止、次の曲、前の曲）で操作できる（Windows・Linux。Mac は対象外）
-- Discord Rich Presence：再生中の曲を Discord のプロフィールに「〇〇を聴いています」と出す（曲名・アーティスト・ジャケット・残り時間、YouTube Music で開くボタンと GitHub のページを開くボタン）。一時停止すると消える。設定でオフにできる
-- ログイン情報と共有フォルダのパスワードは暗号化して保存（Windows は鍵を DPAPI で保護）
-- 「Wi-Fi のときだけダウンロード」は PC では関係なく、いつもダウンロードする。音質は Wi-Fi の設定を使う
-- データの保存先：Windows は `%APPDATA%\K-tune2`、Mac は `~/Library/Application Support/K-tune2`、Linux は `~/.local/share/k-tune2`
-
 ## 構成
 
 | モジュール | 内容 |
 |---|---|
 | `shared` | Android・PC共通。YouTube Music との通信、全画面のUI（Compose Multiplatform） |
 | `androidApp` | Android専用。再生サービス（Media3 / ExoPlayer）、ログイン画面、ログイン情報の保存 |
-| `desktopApp` | PC専用。再生エンジン（FFmpeg + Java Sound）、ログイン用ブラウザ（KCEF）、保存・暗号化、トレイ、メディアキー、Discord Rich Presence |
 
 主なライブラリ：
 
 - [InnerTubeX](https://github.com/MetrolistGroup/innertubex) — YouTube の InnerTube API 通信と再生URLの解決
 - Media3（ExoPlayer, MediaSession）
-- PC版：JavaCV（FFmpeg）、KCEF（Chromium Embedded Framework）、JNA、JNativeHook
 - Ktor, kotlinx.serialization, Coil 3
 
 ## ビルド
@@ -75,28 +59,11 @@ Kotlin Multiplatform + Compose Multiplatform で作っていて、画面と機�
 
 APK は `androidApp/build/outputs/apk/release/` に出力されます（R8で最適化済み）。
 
-### PC版
-
-JDK 17 以上（Android Studio 同梱の JDK でよい）があれば、そのまま起動できます。
-
-```powershell
-.\gradlew.bat :desktopApp:run
-```
-
-配布用のインストーラーは、それぞれの OS の上でビルドします（同梱する FFmpeg がビルドした OS 用になるため）。
-インストーラーを作るには `jpackage` を含む JDK 17 以上（[Temurin](https://adoptium.net) など）が必要です。Android Studio に同梱の JDK には `jpackage` が無いので、`JAVA_HOME` をそちらの JDK に向けてください。
-
-| OS | コマンド | 出力 |
-|---|---|---|
-| Windows | `.\gradlew.bat :desktopApp:packageMsi` | `desktopApp/build/compose/binaries/main/msi/` |
-| Mac | `./gradlew :desktopApp:packageDmg` | `desktopApp/build/compose/binaries/main/dmg/` |
-| Linux | `./gradlew :desktopApp:packageDeb` | `desktopApp/build/compose/binaries/main/deb/` |
-
 ## 未対応
 
 - コメントの返信の表示、コメントの投稿
 - SABR 方式のストリーム（この方式しか返らない曲は再生できないことがあります）
-- PC版：Mac のメディアキー、OS のメディア操作パネル（Windows の音量フライアウトなど）への表示
+- PC版（開発を止めています。途中までの作業は `pc-version` ブランチにあります）
 
 ## ライセンス
 

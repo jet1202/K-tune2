@@ -15,11 +15,6 @@ core-ktx = "1.19.1"
 reorderable = "3.1.0"
 mediarouter = "1.9.0"
 smbj = "0.14.0"
-javacv = "1.5.14"
-ffmpeg = "8.1.2-1.5.14"
-kcef = "2025.03.23"
-jna = "5.19.1"
-jnativehook = "2.2.2"
 
 [libraries]
 innertubex = { module = "com.github.MetrolistGroup.innertubex:innertubex", version.ref = "innertubex" }
@@ -49,12 +44,6 @@ media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp"
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 androidx-mediarouter = { module = "androidx.mediarouter:mediarouter", version.ref = "mediarouter" }
 smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
-javacv = { module = "org.bytedeco:javacv", version.ref = "javacv" }
-javacpp = { module = "org.bytedeco:javacpp", version.ref = "javacv" }
-ffmpeg = { module = "org.bytedeco:ffmpeg", version.ref = "ffmpeg" }
-kcef = { module = "dev.datlag:kcef", version.ref = "kcef" }
-jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
-jnativehook = { module = "com.github.kwhat:jnativehook", version.ref = "jnativehook" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -124,10 +124,6 @@ class PlatformFeatures(
     val downloads: Downloads? = null,
     /** 共有フォルダ（SMB）への接続。対応していない環境では null。 */
     val networkShares: NetworkShares? = null,
-    /** この環境だけで使っているライブラリ（ライセンス画面に足す）。 */
-    val extraLibraries: List<OssLibrary> = emptyList(),
-    /** Discord に再生中の曲を出せる（設定に項目を出す）。 */
-    val discordPresence: Boolean = false,
 )
 
 /**
@@ -432,7 +428,6 @@ fun KtuneApp(
                                 settings = appSettings,
                                 onChange = settings::update,
                                 equalizerAvailable = platform.equalizer != null,
-                                discordAvailable = platform.discordPresence,
                                 onCheckUpdate = ::checkUpdateNow,
                                 onOpenEqualizer = { stack += Route.Equalizer },
                                 onOpenLyricsSources = { stack += Route.LyricsSources },
@@ -458,7 +453,7 @@ fun KtuneApp(
                                     )
                                 }
                             }
-                            Route.Licenses -> LicensesScreen(contentPadding = listPadding, extraLibraries = platform.extraLibraries)
+                            Route.Licenses -> LicensesScreen(contentPadding = listPadding)
                             Route.LyricsSources -> LyricsSourcesScreen(
                                 settings = appSettings,
                                 onChange = settings::update,

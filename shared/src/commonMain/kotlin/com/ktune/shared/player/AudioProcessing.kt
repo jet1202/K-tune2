@@ -1,10 +1,7 @@
 package com.ktune.shared.player
 
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.pow
-import kotlin.math.sin
 
 /**
  * 正規化の量を決める。大きい曲は下げ、小さい曲は [MAX_BOOST_DB] まで持ち上げる。
@@ -157,131 +154,6 @@ class ChannelMixer {
             }
             samples[2 * f] = left * leftGain
             samples[2 * f + 1] = right * rightGain
-        }
-    }
-}
-
-/**
- * アプリ内のイコライザー（PC 用。Android は端末のイコライザーを使う）。
- * 各バンドはピーキングフィルター（中心周波数のまわりだけを上げ下げする）。
- * バンドとプリセットは、Android の標準のイコライザーと同じ。
- */
-class SoftwareEqualizer {
-    private var sampleRate = 48_000
-    private var channelCount = 2
-    private var levels = IntArray(BAND_FREQUENCIES.size)
-    private var enabled = false
-    private var filters: List<Biquad> = emptyList()
-    private var dirty = true
-
-    fun configure(sampleRate: Int, channelCount: Int) {
-        if (this.sampleRate != sampleRate || this.channelCount != channelCount) dirty = true
-        this.sampleRate = sampleRate
-        this.channelCount = channelCount
-    }
-
-    /** 設定を反映する。[levelsMillibel] はバンドごとの強さ（ミリベル）。 */
-    fun set(enabled: Boolean, levelsMillibel: List<Int>) {
-        val next = IntArray(BAND_FREQUENCIES.size) { levelsMillibel.getOrElse(it) { 0 } }
-        if (enabled != this.enabled || !next.contentEquals(levels)) {
-            this.enabled = enabled
-            levels = next
-            dirty = true
-        }
-    }
-
-    fun reset() = filters.forEach { it.reset() }
-
-    fun process(samples: FloatArray, frames: Int) {
-        if (dirty) rebuild()
-        if (filters.isEmpty()) return
-        for (filter in filters) filter.process(samples, frames, channelCount)
-    }
-
-    private fun rebuild() {
-        dirty = false
-        val old = filters
-        filters = if (!enabled) emptyList() else BAND_FREQUENCIES.indices.mapNotNull { i ->
-            if (levels[i] == 0) null else Biquad.peaking(sampleRate, BAND_FREQUENCIES[i].toDouble(), levels[i] / 100.0, Q, channelCount)
-        }
-        // 係数だけが変わったときは、前の状態を引き継いでプツッと鳴らないようにする
-        if (old.size == filters.size) filters.zip(old).forEach { (n, o) -> n.copyStateFrom(o) }
-    }
-
-    companion object {
-        /** 各バンドの中心周波数（Hz）。 */
-        val BAND_FREQUENCIES = listOf(60, 230, 910, 3600, 14000)
-        val LEVEL_RANGE = -1500..1500
-        private const val Q = 0.9
-
-        /** プリセット（名前と、バンドごとの強さ（dB））。 */
-        val PRESETS: List<Pair<String, List<Int>>> = listOf(
-            "ノーマル" to listOf(3, 0, 0, 0, 3),
-            "クラシック" to listOf(5, 3, -2, 4, 4),
-            "ダンス" to listOf(6, 0, 2, 4, 1),
-            "フラット" to listOf(0, 0, 0, 0, 0),
-            "フォーク" to listOf(3, 0, 0, 2, -1),
-            "ヘヴィメタル" to listOf(4, 1, 9, 3, 0),
-            "ヒップホップ" to listOf(5, 3, 0, 1, 3),
-            "ジャズ" to listOf(4, 2, -2, 2, 5),
-            "ポップ" to listOf(-1, 2, 5, 1, -2),
-            "ロック" to listOf(5, 3, -1, 3, 5),
-        )
-    }
-}
-
-/** 2次の IIR フィルター（チャンネルごとに状態を持つ）。 */
-private class Biquad(
-    private val b0: Double, private val b1: Double, private val b2: Double,
-    private val a1: Double, private val a2: Double,
-    channels: Int,
-) {
-    private var x1 = DoubleArray(channels)
-    private var x2 = DoubleArray(channels)
-    private var y1 = DoubleArray(channels)
-    private var y2 = DoubleArray(channels)
-
-    fun reset() {
-        x1.fill(0.0); x2.fill(0.0); y1.fill(0.0); y2.fill(0.0)
-    }
-
-    fun copyStateFrom(other: Biquad) {
-        if (other.x1.size != x1.size) return
-        x1 = other.x1.copyOf(); x2 = other.x2.copyOf(); y1 = other.y1.copyOf(); y2 = other.y2.copyOf()
-    }
-
-    fun process(samples: FloatArray, frames: Int, channels: Int) {
-        for (c in 0 until channels) {
-            var px1 = x1[c]; var px2 = x2[c]; var py1 = y1[c]; var py2 = y2[c]
-            var i = c
-            repeat(frames) {
-                val x = samples[i].toDouble()
-                val y = b0 * x + b1 * px1 + b2 * px2 - a1 * py1 - a2 * py2
-                px2 = px1; px1 = x; py2 = py1; py1 = y
-                samples[i] = y.toFloat()
-                i += channels
-            }
-            x1[c] = px1; x2[c] = px2; y1[c] = py1; y2[c] = py2
-        }
-    }
-
-    companion object {
-        /** RBJ の Audio EQ Cookbook のピーキングフィルター。 */
-        fun peaking(sampleRate: Int, freq: Double, gainDb: Double, q: Double, channels: Int): Biquad {
-            val f = freq.coerceAtMost(sampleRate * 0.45)
-            val a = 10.0.pow(gainDb / 40)
-            val w0 = 2 * PI * f / sampleRate
-            val alpha = sin(w0) / (2 * q)
-            val cosW = cos(w0)
-            val a0 = 1 + alpha / a
-            return Biquad(
-                b0 = (1 + alpha * a) / a0,
-                b1 = -2 * cosW / a0,
-                b2 = (1 - alpha * a) / a0,
-                a1 = -2 * cosW / a0,
-                a2 = (1 - alpha / a) / a0,
-                channels = channels,
-            )
         }
     }
 }

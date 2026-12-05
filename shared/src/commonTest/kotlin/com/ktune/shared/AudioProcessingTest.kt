@@ -3,7 +3,6 @@ package com.ktune.shared
 import com.ktune.shared.player.ChannelMixer
 import com.ktune.shared.player.GainStage
 import com.ktune.shared.player.Normalization
-import com.ktune.shared.player.SoftwareEqualizer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.log10
@@ -27,38 +26,6 @@ class AudioProcessingTest {
         samples.copyOfRange(samples.size / 2, samples.size).maxOf { abs(it) }
 
     private fun db(ratio: Float) = 20 * log10(ratio)
-
-    @Test
-    fun equalizerBoostsOnlyAroundTheBand() {
-        val eq = SoftwareEqualizer().apply {
-            configure(rate, 2)
-            set(enabled = true, levelsMillibel = listOf(0, 0, 600, 0, 0)) // 910Hz を +6dB
-        }
-        val center = sine(910.0, 10_000f).also { eq.process(it, it.size / 2) }
-        assertEquals(6f, db(peakOfSecondHalf(center) / 10_000f), 0.5f)
-
-        eq.reset()
-        val far = sine(14_000.0, 10_000f).also { eq.process(it, it.size / 2) }
-        assertTrue(abs(db(peakOfSecondHalf(far) / 10_000f)) < 1f)
-    }
-
-    @Test
-    fun disabledOrFlatEqualizerLeavesSoundAsIs() {
-        val input = sine(440.0, 8_000f, seconds = 0.1)
-        val off = input.copyOf().also { s ->
-            SoftwareEqualizer().apply { configure(rate, 2); set(false, listOf(1200, 0, 0, 0, 0)) }.process(s, s.size / 2)
-        }
-        assertContentEquals(input, off)
-        val flat = input.copyOf().also { s ->
-            SoftwareEqualizer().apply { configure(rate, 2); set(true, listOf(0, 0, 0, 0, 0)) }.process(s, s.size / 2)
-        }
-        assertContentEquals(input, flat)
-    }
-
-    @Test
-    fun presetsMatchBandCount() {
-        SoftwareEqualizer.PRESETS.forEach { (name, levels) -> assertEquals(SoftwareEqualizer.BAND_FREQUENCIES.size, levels.size, name) }
-    }
 
     @Test
     fun channelMixerMonoAndBalance() {

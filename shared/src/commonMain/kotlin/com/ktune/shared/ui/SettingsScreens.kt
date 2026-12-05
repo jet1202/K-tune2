@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Source
 import androidx.compose.material.icons.filled.Wifi
@@ -162,7 +161,6 @@ fun SettingsScreen(
     contentPadding: PaddingValues,
     downloadSummary: String? = null,
     onDeleteAllDownloads: (() -> Unit)? = null,
-    discordAvailable: Boolean = false,
     onCheckUpdate: (() -> Unit)? = null,
 ) {
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
@@ -290,19 +288,6 @@ fun SettingsScreen(
                     summary = downloadSummary,
                     icon = Icons.Default.DeleteOutline,
                     onClick = onDeleteAllDownloads?.let { { dialog = SettingsDialog.DeleteDownloads } },
-                )
-            }
-        }
-
-        if (discordAvailable) {
-            item { SettingsHeader("Discord") }
-            item {
-                SwitchRow(
-                    "再生中の曲を Discord に表示",
-                    summary = "Discord のプロフィールに「〇〇を聴いています」と出します。一時停止すると消えます",
-                    icon = Icons.Default.Share,
-                    checked = settings.discordPresence,
-                    onCheckedChange = { v -> onChange { it.copy(discordPresence = v) } },
                 )
             }
         }
