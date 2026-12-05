@@ -67,7 +67,7 @@ compose.desktop {
             description = "YouTube Music client"
             vendor = "K-tune2"
             licenseFile.set(rootProject.file("LICENSE"))
-            modules("java.instrument", "java.management", "java.naming", "java.net.http", "java.sql", "jdk.crypto.ec", "jdk.unsupported")
+            modules("java.instrument", "java.management", "java.naming", "java.net.http", "java.security.jgss", "java.sql", "jdk.crypto.ec", "jdk.unsupported")
             windows {
                 menu = true
                 shortcut = true
