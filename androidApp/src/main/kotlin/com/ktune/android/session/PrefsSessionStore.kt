@@ -6,8 +6,7 @@ import com.ktune.shared.model.AuthSession
 import com.ktune.shared.session.SessionStore
 
 /**
- * ログイン情報（Cookieなど）を、アプリ専用の領域に保存する。
- * 他のアプリからは読めないが、暗号化はしていない。
+ * v0.5 までのログイン情報（Cookieなど）の保存場所。起動時に [com.ktune.shared.session.AccountStore] へ移して消す。
  */
 class PrefsSessionStore(context: Context) : SessionStore {
     private val prefs = context.getSharedPreferences("auth", Context.MODE_PRIVATE)
@@ -20,13 +19,6 @@ class PrefsSessionStore(context: Context) : SessionStore {
             dataSyncId = prefs.getString(KEY_DATASYNC, null),
             authUser = prefs.getString(KEY_AUTHUSER, null),
         )
-    }
-
-    override fun save(session: AuthSession) = prefs.edit {
-        putString(KEY_COOKIE, session.cookie)
-        putString(KEY_VISITOR, session.visitorData)
-        putString(KEY_DATASYNC, session.dataSyncId)
-        putString(KEY_AUTHUSER, session.authUser)
     }
 
     override fun clear() = prefs.edit { clear() }

@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.ktune.shared.model.AccountInfo
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.MusicNote
@@ -173,22 +175,11 @@ fun ErrorMessage(message: String, onRetry: () -> Unit, modifier: Modifier = Modi
     }
 }
 
-fun formatTime(ms: Long): String {
-    if (ms <= 0) return "0:00"
-    val total = ms / 1000
-    val h = total / 3600
-    val m = (total % 3600) / 60
-    val s = total % 60
-    return if (h > 0) "$h:${m.pad()}:${s.pad()}" else "$m:${s.pad()}"
-}
-
-private fun Long.pad() = toString().padStart(2, '0')
-
 /**
  * アカウントのアイコン。写真があれば写真、なければ名前の頭文字、ログインしていなければ人型のアイコン。
  */
 @Composable
-fun AccountAvatar(account: com.ktune.shared.model.AccountInfo?, size: Dp, modifier: Modifier = Modifier) {
+fun AccountAvatar(account: AccountInfo?, size: Dp, modifier: Modifier = Modifier) {
     if (account == null) {
         Icon(
             Icons.Default.AccountCircle,
@@ -199,7 +190,7 @@ fun AccountAvatar(account: com.ktune.shared.model.AccountInfo?, size: Dp, modifi
         return
     }
     Box(
-        modifier.size(size).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+        modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
         Text(

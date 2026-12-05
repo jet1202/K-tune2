@@ -52,7 +52,7 @@ data class Settings(
     val normalizeVolume: Boolean = true,
     /** 1曲の中の音量の変化を小さくする（小さい所を持ち上げ、大きい所を抑える）。 */
     val stableVolume: Boolean = false,
-    /** 「音量を一定にする」の強さ。1 が 100%（0.1〜1.5）。 */
+    /** 「音量を一定にする」の強さ。1 が 100%（0.1〜1）。 */
     val stableVolumeStrength: Float = VolumeLeveler.DEFAULT_AMOUNT,
     /** 左右の音を混ぜて、両耳から同じ音を出す。 */
     val mono: Boolean = false,
@@ -92,9 +92,18 @@ class AppSettings(private val store: KeyValueStore) {
     private val _state = MutableStateFlow(load())
     val state: StateFlow<Settings> = _state.asStateFlow()
 
+    /** 設定を変えて保存する。 */
     fun update(transform: (Settings) -> Settings) {
         _state.update(transform)
         store.putString(KEY, json.encodeToString(Settings.serializer(), _state.value))
+    }
+
+    /**
+     * 設定を変えるが、まだ保存しない。スライダーを動かしているあいだ、音にはすぐ反映しつつ、
+     * 毎回保存しないようにするために使う。指を離したら [update] で保存する。
+     */
+    fun preview(transform: (Settings) -> Settings) {
+        _state.update(transform)
     }
 
     fun setEndAction(action: EndAction) = update { it.copy(endAction = action) }

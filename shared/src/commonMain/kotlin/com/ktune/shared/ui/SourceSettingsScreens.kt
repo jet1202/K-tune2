@@ -76,12 +76,12 @@ fun LyricsSourcesScreen(
         }
         item { SettingsHeader("選び方") }
         item {
-            SettingsRow(
+            SwitchRow(
                 "同期歌詞を優先",
                 summary = "オンにすると、上の取得元に同期していない歌詞しかないときは、下の取得元の同期歌詞（再生位置に合わせて流れる歌詞）を使います",
                 icon = Icons.Default.Lyrics,
-                onClick = { onChange { it.copy(preferSyncedLyrics = !it.preferSyncedLyrics) } },
-                trailing = { Switch(checked = settings.preferSyncedLyrics, onCheckedChange = { v -> onChange { it.copy(preferSyncedLyrics = v) } }) },
+                checked = settings.preferSyncedLyrics,
+                onCheckedChange = { v -> onChange { it.copy(preferSyncedLyrics = v) } },
             )
         }
     }
@@ -149,22 +149,19 @@ fun SongSourcesScreen(
         )
     }
     deleting?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("アドオンを削除") },
-            text = { Text("「${target.name}」を削除しますか？") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onChange { s ->
-                        s.copy(
-                            songAddons = s.songAddons.filterNot { it.id == target.id },
-                            songSources = s.songSources.filterNot { it.id == SourceIds.addon(target.id) },
-                        )
-                    }
-                    deleting = null
-                }) { Text("削除") }
+        ConfirmDialog(
+            title = "アドオンを削除",
+            text = "「${target.name}」を削除しますか？",
+            confirmLabel = "削除",
+            onConfirm = {
+                onChange { s ->
+                    s.copy(
+                        songAddons = s.songAddons.filterNot { it.id == target.id },
+                        songSources = s.songSources.filterNot { it.id == SourceIds.addon(target.id) },
+                    )
+                }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("キャンセル") } },
+            onDismiss = { deleting = null },
         )
     }
 }

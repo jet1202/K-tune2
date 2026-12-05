@@ -4,8 +4,6 @@ import com.ktune.shared.network.SmbServer
 
 import com.ktune.shared.storage.LocalPlaylist
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.layout.Box
 import com.ktune.shared.download.DownloadEntry
 import com.ktune.shared.download.DownloadStatus
 import androidx.compose.material3.LinearProgressIndicator
@@ -26,16 +24,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.DownloadForOffline
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ktune.shared.util.runCatchingCancellable
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.HomeSection
@@ -70,20 +63,21 @@ sealed interface Load<out T> {
     data class Failed(val message: String) : Load<Nothing>
 }
 
-/** [keys] が変わるか、返した関数を呼ぶと読み込み直す。 */
+/**
+ * [keys] が変わるか、返した関数を呼ぶと読み込み直す。
+ * [errorMessage] で、失敗したときに画面に出す文言を決められる。
+ */
 @Composable
-fun <T> rememberLoad(vararg keys: Any?, block: suspend () -> T): Pair<Load<T>, () -> Unit> {
+fun <T> rememberLoad(
+    vararg keys: Any?,
+    errorMessage: (Throwable) -> String = { it.message ?: it.toString() },
+    block: suspend () -> T,
+): Pair<Load<T>, () -> Unit> {
     var attempt by remember { mutableIntStateOf(0) }
     var state by remember(*keys) { mutableStateOf<Load<T>>(Load.Loading) }
     LaunchedEffect(*keys, attempt) {
         state = Load.Loading
-        state = try {
-            Load.Ready(block())
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            Load.Failed(e.message ?: e.toString())
-        }
+        state = runCatchingCancellable { block() }.fold({ Load.Ready(it) }, { Load.Failed(errorMessage(it)) })
     }
     return state to { attempt++ }
 }
@@ -224,24 +218,15 @@ private fun YouTubeLibrary(
 
 @Composable
 private fun CollectionRow(item: MusicItem.CollectionItem, pinned: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Artwork(item.thumbnailUrl, 56.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                item.subtitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (pinned) Icon(Icons.Default.PushPin, contentDescription = "ピン止め中", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-    }
+    TwoLineRow(
+        title = item.title,
+        subtitle = item.subtitle,
+        onClick = onClick,
+        artwork = { Artwork(item.thumbnailUrl, 56.dp) },
+        trailing = if (pinned) {
+            { Icon(Icons.Default.PushPin, contentDescription = "ピン止め中", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+        } else null,
+    )
 }
 
 /** ライブラリの「ローカル」タブ：アプリ内のプレイリストと、ダウンロードした曲。 */
@@ -266,16 +251,13 @@ private fun LocalLibrary(
     LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
         item { SectionTitle("プレイリスト") }
         item {
-            Row(
-                Modifier.fillMaxWidth().clickable(onClick = onCreatePlaylist).padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(7.dp), modifier = Modifier.size(56.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary) }
-                }
-                Spacer(Modifier.width(12.dp))
-                Text("新しいプレイリスト", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
-            }
+            TwoLineRow(
+                title = "新しいプレイリスト",
+                subtitle = "",
+                onClick = onCreatePlaylist,
+                titleColor = MaterialTheme.colorScheme.primary,
+                artwork = { IconTile(Icons.Default.Add, MaterialTheme.colorScheme.surfaceVariant, tint = MaterialTheme.colorScheme.primary) },
+            )
         }
         items(playlists, key = { "lp-${it.id}" }) { p -> LocalPlaylistRow(p, onClick = { onOpenPlaylist(p) }) }
 
@@ -296,23 +278,12 @@ private fun LocalLibrary(
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(
-                    "${done.size}曲・${formatBytes(done.sumOf { it.bytes })}",
+                    downloadSummary(entries),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = { onPlay(songs, 0, false) }, enabled = songs.isNotEmpty()) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.size(4.dp))
-                        Text("再生")
-                    }
-                    FilledTonalButton(onClick = { onPlay(songs, 0, true) }, enabled = songs.isNotEmpty()) {
-                        Icon(Icons.Default.Shuffle, contentDescription = null)
-                        Spacer(Modifier.size(4.dp))
-                        Text("シャッフル")
-                    }
-                }
+                PlayShuffleButtons(onPlay = { onPlay(songs, 0, false) }, onShuffle = { onPlay(songs, 0, true) }, enabled = songs.isNotEmpty())
             }
         }
         if (pending.isNotEmpty()) {
@@ -379,14 +350,10 @@ private fun PendingDownloadRow(entry: DownloadEntry, onRetry: (Song) -> Unit) {
     }
 }
 
-/** バイト数を「12.3 MB」のように表示する。 */
-fun formatBytes(bytes: Long): String {
-    val mb = bytes / (1024.0 * 1024.0)
-    return when {
-        mb >= 1024 -> "${(mb / 1024 * 10).toLong() / 10.0} GB"
-        mb >= 1 -> "${(mb * 10).toLong() / 10.0} MB"
-        else -> "${bytes / 1024} KB"
-    }
+/** ダウンロードし終えた曲の数と大きさ（「12曲・45.6 MB」）。 */
+fun downloadSummary(entries: List<DownloadEntry>): String {
+    val done = entries.filter { it.status == DownloadStatus.Completed }
+    return "${done.size}曲・${formatBytes(done.sumOf { it.bytes })}"
 }
 
 // ---------------- プレイリスト / アルバム ----------------
@@ -425,7 +392,7 @@ fun CollectionScreen(
                 val token = continuation
                 if (nearEnd && token != null && !loadingMore) {
                     loadingMore = true
-                    runCatching { loadMore(token) }
+                    runCatchingCancellable { loadMore(token) }
                         .onSuccess { (more, next) ->
                             songs = (songs + more).distinctBy { it.videoId }
                             continuation = next
@@ -453,18 +420,7 @@ fun CollectionScreen(
                             )
                         }
                         Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { onPlayAll(false) }, enabled = songs.isNotEmpty()) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.size(4.dp))
-                                Text("再生")
-                            }
-                            FilledTonalButton(onClick = { onPlayAll(true) }, enabled = songs.isNotEmpty()) {
-                                Icon(Icons.Default.Shuffle, contentDescription = null)
-                                Spacer(Modifier.size(4.dp))
-                                Text("シャッフル")
-                            }
-                        }
+                        PlayShuffleButtons(onPlay = { onPlayAll(false) }, onShuffle = { onPlayAll(true) }, enabled = songs.isNotEmpty())
                     }
                 }
                 if (songs.isEmpty()) {
@@ -484,14 +440,4 @@ fun CollectionScreen(
             }
         }
     }
-}
-
-@Composable
-fun ScreenHeader(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
-    )
 }

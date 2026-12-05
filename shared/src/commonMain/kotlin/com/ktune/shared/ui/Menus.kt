@@ -12,7 +12,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,57 +65,28 @@ fun SongMenuButton(song: Song, onRemoveFromPlaylist: (() -> Unit)? = null) {
         Icon(Icons.Default.MoreVert, contentDescription = "メニュー")
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        DropdownMenuItem(
-            text = { Text("次に再生") },
-            leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null) },
-            onClick = { open = false; actions.playNext(listOf(song)) },
-        )
-        DropdownMenuItem(
-            text = { Text("再生キューに追加") },
-            leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
-            onClick = { open = false; actions.addToQueue(listOf(song)) },
-        )
-        DropdownMenuItem(
-            text = { Text("プレイリストに追加") },
-            leadingIcon = { Icon(Icons.Default.LibraryAdd, null) },
-            onClick = { open = false; actions.addToPlaylist(listOf(song)) },
-        )
+        MenuItem("次に再生", Icons.AutoMirrored.Filled.PlaylistPlay) { open = false; actions.playNext(listOf(song)) }
+        MenuItem("再生キューに追加", Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; actions.addToQueue(listOf(song)) }
+        MenuItem("プレイリストに追加", Icons.Default.LibraryAdd) { open = false; actions.addToPlaylist(listOf(song)) }
         onRemoveFromPlaylist?.let { remove ->
-            DropdownMenuItem(
-                text = { Text("このプレイリストから削除") },
-                leadingIcon = { Icon(Icons.Default.PlaylistRemove, null) },
-                onClick = { open = false; remove() },
-            )
+            MenuItem("このプレイリストから削除", Icons.Default.PlaylistRemove) { open = false; remove() }
         }
         LocalDownloadStates.current?.let { states ->
             val entry = states[song.videoId]
             when (entry?.status) {
-                null, DownloadStatus.Failed -> DropdownMenuItem(
-                    text = { Text(if (entry == null) "ダウンロード" else "ダウンロードをやり直す") },
-                    leadingIcon = { Icon(Icons.Default.Download, null) },
-                    onClick = { open = false; actions.download(listOf(song)) },
-                )
-                DownloadStatus.Completed -> DropdownMenuItem(
-                    text = { Text("ダウンロードを削除") },
-                    leadingIcon = { Icon(Icons.Default.DeleteOutline, null) },
-                    onClick = { open = false; actions.removeDownload(song) },
-                )
-                else -> DropdownMenuItem(
-                    text = { Text("ダウンロードを中止") },
-                    leadingIcon = { Icon(Icons.Default.Close, null) },
-                    onClick = { open = false; actions.removeDownload(song) },
-                )
+                null, DownloadStatus.Failed ->
+                    MenuItem(if (entry == null) "ダウンロード" else "ダウンロードをやり直す", Icons.Default.Download) {
+                        open = false; actions.download(listOf(song))
+                    }
+                DownloadStatus.Completed -> MenuItem("ダウンロードを削除", Icons.Default.DeleteOutline) { open = false; actions.removeDownload(song) }
+                else -> MenuItem("ダウンロードを中止", Icons.Default.Close) { open = false; actions.removeDownload(song) }
             }
         }
-        DropdownMenuItem(
-            text = { Text("曲の情報") },
-            leadingIcon = { Icon(Icons.Default.Info, null) },
-            onClick = { open = false; actions.showInfo(song) },
-        )
+        MenuItem("曲の情報", Icons.Default.Info) { open = false; actions.showInfo(song) }
     }
 }
 
-/** プレイリスト画面右上のケバブメニュー。曲の取得が必要なので、各操作は suspend の取得関数を受け取る。 */
+/** プレイリスト画面右上のケバブメニュー。 */
 @Composable
 fun CollectionMenuButton(
     onPlayNext: () -> Unit,
@@ -130,35 +100,11 @@ fun CollectionMenuButton(
         Icon(Icons.Default.MoreVert, contentDescription = "メニュー")
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        DropdownMenuItem(
-            text = { Text("次に再生") },
-            leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null) },
-            onClick = { open = false; onPlayNext() },
-        )
-        DropdownMenuItem(
-            text = { Text("再生キューに追加") },
-            leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
-            onClick = { open = false; onAddToQueue() },
-        )
-        DropdownMenuItem(
-            text = { Text("再生キューに追加（シャッフル）") },
-            leadingIcon = { Icon(Icons.Default.Shuffle, null) },
-            onClick = { open = false; onAddToQueueShuffled() },
-        )
-        onAddToPlaylist?.let { add ->
-            DropdownMenuItem(
-                text = { Text("プレイリストに追加") },
-                leadingIcon = { Icon(Icons.Default.LibraryAdd, null) },
-                onClick = { open = false; add() },
-            )
-        }
-        onDownloadAll?.let { download ->
-            DropdownMenuItem(
-                text = { Text("すべてダウンロード") },
-                leadingIcon = { Icon(Icons.Default.Download, null) },
-                onClick = { open = false; download() },
-            )
-        }
+        MenuItem("次に再生", Icons.AutoMirrored.Filled.PlaylistPlay) { open = false; onPlayNext() }
+        MenuItem("再生キューに追加", Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; onAddToQueue() }
+        MenuItem("再生キューに追加（シャッフル）", Icons.Default.Shuffle) { open = false; onAddToQueueShuffled() }
+        onAddToPlaylist?.let { add -> MenuItem("プレイリストに追加", Icons.Default.LibraryAdd) { open = false; add() } }
+        onDownloadAll?.let { download -> MenuItem("すべてダウンロード", Icons.Default.Download) { open = false; download() } }
     }
 }
 

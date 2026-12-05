@@ -1,5 +1,6 @@
 package com.ktune.shared.ui
 
+import com.ktune.shared.util.runCatchingCancellable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,16 +38,12 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.material3.Surface
@@ -62,7 +59,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.model.Song
@@ -91,7 +87,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.collectAsState
-import kotlin.math.roundToInt
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -303,7 +298,7 @@ private fun DetailsPanel(
     // 歌詞は一度読み込むと覚えているので、「歌詞」を開いたことがあれば通信しない
     var lyricsState by remember(song.videoId) { mutableStateOf<Result<Lyrics?>?>(null) }
     if (loadLyrics != null) {
-        LaunchedEffect(song.videoId) { lyricsState = runCatching { loadLyrics(song) } }
+        LaunchedEffect(song.videoId) { lyricsState = runCatchingCancellable { loadLyrics(song) } }
     }
     SelectionContainer {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
@@ -370,7 +365,7 @@ private fun DetailsPanel(
                 when {
                     result == null -> InfoLine("取得元", "読み込み中…")
                     result.isFailure -> InfoLine("取得元", "読み込めませんでした")
-                    lyrics == null || lyrics.lines.all { it.text.isBlank() } ->
+                    lyrics == null || lyrics.isBlank ->
                         InfoLine("取得元", "見つかりませんでした（設定の「歌詞の取得元」で有効なものを探しました）")
                     else -> {
                         lyrics.details.forEach { (label, value) -> InfoLine(label, value) }
@@ -429,15 +424,6 @@ private fun channelLabel(count: Int): String = when (count) {
     else -> "${count}ch"
 }
 
-private fun signedDb(db: Double): String {
-    val rounded = (kotlin.math.abs(db) * 10).roundToInt() / 10.0
-    return when {
-        rounded == 0.0 -> "0 dB"
-        db > 0 -> "+$rounded dB"
-        else -> "−$rounded dB"
-    }
-}
-
 @Composable
 private fun BottomOption(label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick) {
@@ -466,7 +452,7 @@ private fun SeekBar(state: PlayerState, controller: PlayerController) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val duration = state.durationMs.coerceAtLeast(1)
     val value = dragging ?: (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
-    Slider(
+    ValueSlider(
         value = value,
         onValueChange = { dragging = it },
         onValueChangeFinished = {
@@ -514,18 +500,15 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
     val currentKey = entries.getOrNull(state.currentIndex)?.key
     var confirmClear by remember { mutableStateOf(false) }
     if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("キューをすべて削除しますか？") },
-            text = { Text("再生中の曲以外の${state.queue.size - 1}曲をキューから削除します。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    controller.clearQueue()
-                    onMessage("キューを削除しました")
-                }) { Text("削除") }
+        ConfirmDialog(
+            title = "キューをすべて削除しますか？",
+            text = "再生中の曲以外の${state.queue.size - 1}曲をキューから削除します。",
+            confirmLabel = "削除",
+            onConfirm = {
+                controller.clearQueue()
+                onMessage("キューを削除しました")
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("キャンセル") } },
+            onDismiss = { confirmClear = false },
         )
     }
 
@@ -562,21 +545,15 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
                             Modifier.fillMaxWidth().clickable { controller.skipToIndex(index) }.padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                Icons.Default.DragHandle,
-                                contentDescription = "並べ替え",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .draggableHandle(
-                                        onDragStarted = { dragFrom = index },
-                                        onDragStopped = {
-                                            val from = dragFrom
-                                            val to = entries.indexOfFirst { it.key == entry.key }
-                                            dragFrom = null
-                                            if (from != null && to >= 0 && from != to) controller.moveQueueItem(from, to)
-                                        },
-                                    )
-                                    .padding(8.dp),
+                            DragHandle(
+                                onDragStarted = { dragFrom = index },
+                                onDragStopped = {
+                                    val from = dragFrom
+                                    val to = entries.indexOfFirst { it.key == entry.key }
+                                    dragFrom = null
+                                    if (from != null && to >= 0 && from != to) controller.moveQueueItem(from, to)
+                                },
+                                modifier = Modifier.padding(8.dp),
                             )
                             Artwork(entry.song.thumbnailUrl, 44.dp, shape = RoundedCornerShape(6.dp))
                             Spacer(Modifier.width(12.dp))
@@ -610,8 +587,7 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
     }
 }
 
-/** キューの最後の曲が終わったときの動作を選ぶ。キューの上にいつも表示しておく。 */
-/** キューの最後の曲が終わったときの動作を選ぶ。押すとメニューが開く。 */
+/** キューの最後の曲が終わったときの動作を選ぶ。キューの上にいつも表示しておき、押すとメニューが開く。 */
 @Composable
 private fun EndActionMenu(current: EndAction, onSelect: (EndAction) -> Unit) {
     var open by remember { mutableStateOf(false) }

@@ -11,6 +11,7 @@ import com.ktune.android.playback.AudioEffects
 import com.ktune.android.session.PrefsPlayerConfigRepository
 import com.ktune.android.session.PrefsKeyValueStore
 import com.ktune.android.session.PrefsSessionStore
+import com.ktune.android.smb.SmbShares
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.session.AccountStore
 import com.ktune.shared.settings.AppSettings
@@ -33,9 +34,10 @@ class KtuneApplication : Application() {
     lateinit var audioEffects: AudioEffects
         private set
     lateinit var downloads: AppDownloads
+        private set
 
     /** SMB（Windows の共有フォルダ・NAS）の接続先。 */
-    lateinit var smbShares: com.ktune.android.smb.SmbShares
+    lateinit var smbShares: SmbShares
         private set
 
     /** 再生中の曲の音声の情報。再生サービスが書き、画面の「詳細」が読む。 */
@@ -67,7 +69,7 @@ class KtuneApplication : Application() {
             }
         audioEffects = AudioEffects(this, settings)
         downloads = AppDownloads(this, youTube, settings)
-        smbShares = com.ktune.android.smb.SmbShares(this)
+        smbShares = SmbShares(this)
     }
 
     private fun isUnmeteredNetwork(): Boolean {

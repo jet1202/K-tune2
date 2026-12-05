@@ -1,7 +1,6 @@
 package com.ktune.shared.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,13 +28,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +38,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.model.Song
 import com.ktune.shared.storage.LocalPlaylist
+import com.ktune.shared.storage.LocalPlaylistStore
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -175,21 +172,12 @@ fun PlaylistArtwork(playlist: LocalPlaylist, sizeDp: Int) {
 /** ライブラリに並べるプレイリストの行。 */
 @Composable
 fun LocalPlaylistRow(playlist: LocalPlaylist, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PlaylistArtwork(playlist, 56)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                "プレイリスト・${playlist.songs.size}曲",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+    TwoLineRow(
+        title = playlist.name,
+        subtitle = "プレイリスト・${playlist.songs.size}曲",
+        onClick = onClick,
+        artwork = { PlaylistArtwork(playlist, 56) },
+    )
 }
 
 /**
@@ -226,18 +214,7 @@ fun LocalPlaylistScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = { onPlay(songs, 0, false) }, enabled = songs.isNotEmpty()) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.size(4.dp))
-                        Text("再生")
-                    }
-                    FilledTonalButton(onClick = { onPlay(songs, 0, true) }, enabled = songs.isNotEmpty()) {
-                        Icon(Icons.Default.Shuffle, contentDescription = null)
-                        Spacer(Modifier.size(4.dp))
-                        Text("シャッフル")
-                    }
-                }
+                PlayShuffleButtons(onPlay = { onPlay(songs, 0, false) }, onShuffle = { onPlay(songs, 0, true) }, enabled = songs.isNotEmpty())
             }
         }
         if (songs.isEmpty()) {
@@ -259,21 +236,15 @@ fun LocalPlaylistScreen(
                         isCurrent = song.videoId == currentVideoId,
                         onRemoveFromPlaylist = { onRemove(index) },
                         leading = {
-                            Icon(
-                                Icons.Default.DragHandle,
-                                contentDescription = "並べ替え",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .draggableHandle(
-                                        onDragStarted = { dragFrom = index },
-                                        onDragStopped = {
-                                            val from = dragFrom
-                                            val to = songs.indexOfFirst { it.videoId == song.videoId }
-                                            dragFrom = null
-                                            if (from != null && to >= 0 && from != to) onMove(from, to)
-                                        },
-                                    )
-                                    .padding(end = 8.dp),
+                            DragHandle(
+                                onDragStarted = { dragFrom = index },
+                                onDragStopped = {
+                                    val from = dragFrom
+                                    val to = songs.indexOfFirst { it.videoId == song.videoId }
+                                    dragFrom = null
+                                    if (from != null && to >= 0 && from != to) onMove(from, to)
+                                },
+                                modifier = Modifier.padding(end = 8.dp),
                             )
                         },
                     )
@@ -297,33 +268,93 @@ fun LocalPlaylistMenuButton(
     IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, contentDescription = "メニュー") }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         if (hasSongs) {
-            DropdownMenuItem(
-                text = { Text("次に再生") },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null) },
-                onClick = { open = false; onPlayNext() },
-            )
-            DropdownMenuItem(
-                text = { Text("再生キューに追加") },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
-                onClick = { open = false; onAddToQueue() },
-            )
-            onDownloadAll?.let { download ->
-                DropdownMenuItem(
-                    text = { Text("すべてダウンロード") },
-                    leadingIcon = { Icon(Icons.Default.Download, null) },
-                    onClick = { open = false; download() },
-                )
-            }
+            MenuItem("次に再生", Icons.AutoMirrored.Filled.PlaylistPlay) { open = false; onPlayNext() }
+            MenuItem("再生キューに追加", Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; onAddToQueue() }
+            onDownloadAll?.let { download -> MenuItem("すべてダウンロード", Icons.Default.Download) { open = false; download() } }
         }
-        DropdownMenuItem(
-            text = { Text("名前を変更") },
-            leadingIcon = { Icon(Icons.Default.Edit, null) },
-            onClick = { open = false; onRename() },
+        MenuItem("名前を変更", Icons.Default.Edit) { open = false; onRename() }
+        MenuItem("プレイリストを削除", Icons.Default.Delete) { open = false; onDelete() }
+    }
+}
+
+/** アプリ内のプレイリストのダイアログ（曲の追加・作成・名前の変更・削除）のうち、どれを出しているか。 */
+@Stable
+class PlaylistDialogState {
+    /** プレイリストに追加しようとしている曲。 */
+    var adding by mutableStateOf<List<Song>?>(null)
+    var creating by mutableStateOf(false)
+    /** 名前を変えようとしているプレイリストの ID。 */
+    var renaming by mutableStateOf<String?>(null)
+    /** 削除しようとしているプレイリストの ID。 */
+    var deleting by mutableStateOf<String?>(null)
+}
+
+/** [PlaylistDialogState] にしたがって、プレイリストのダイアログを出す。 */
+@Composable
+fun PlaylistDialogs(
+    state: PlaylistDialogState,
+    store: LocalPlaylistStore,
+    onMessage: (String) -> Unit,
+    /** 新しく作ったプレイリストを開く。 */
+    onCreated: (id: String) -> Unit,
+    /** 削除する直前に呼ぶ（開いていれば閉じる）。 */
+    onDeleted: (id: String) -> Unit,
+) {
+    val playlists by store.playlists.collectAsState()
+    state.adding?.let { songs ->
+        AddToPlaylistDialog(
+            songCount = songs.size,
+            playlists = playlists,
+            onAdd = { p ->
+                val added = store.addSongs(p.id, songs)
+                state.adding = null
+                onMessage(
+                    when {
+                        added == 0 -> "「${p.name}」にはすでに入っています"
+                        songs.size == 1 -> "「${p.name}」に追加しました"
+                        else -> "「${p.name}」に${added}曲を追加しました"
+                    },
+                )
+            },
+            onCreate = { name ->
+                store.create(name, songs)
+                state.adding = null
+                onMessage("プレイリスト「$name」を作成しました")
+            },
+            onDismiss = { state.adding = null },
         )
-        DropdownMenuItem(
-            text = { Text("プレイリストを削除") },
-            leadingIcon = { Icon(Icons.Default.Delete, null) },
-            onClick = { open = false; onDelete() },
+    }
+    if (state.creating) {
+        PlaylistNameDialog(
+            title = "新しいプレイリスト",
+            confirmLabel = "作成",
+            onConfirm = { name ->
+                state.creating = false
+                onCreated(store.create(name))
+            },
+            onDismiss = { state.creating = false },
+        )
+    }
+    state.renaming?.let { id ->
+        PlaylistNameDialog(
+            title = "名前を変更",
+            confirmLabel = "変更",
+            initial = store.get(id)?.name.orEmpty(),
+            onConfirm = { name -> store.rename(id, name); state.renaming = null },
+            onDismiss = { state.renaming = null },
+        )
+    }
+    state.deleting?.let { id ->
+        ConfirmDialog(
+            title = "「${store.get(id)?.name.orEmpty()}」を削除しますか？",
+            text = "プレイリストを削除しても、ダウンロードした曲は消えません。",
+            confirmLabel = "削除",
+            onConfirm = {
+                onDeleted(id)
+                store.delete(id)
+                onMessage("プレイリストを削除しました")
+            },
+            onDismiss = { state.deleting = null },
         )
     }
 }

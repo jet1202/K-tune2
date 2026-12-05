@@ -1,8 +1,12 @@
 package com.ktune.shared.youtube
 
-import com.ktune.shared.lyrics.LrcLib
+import com.ktune.shared.AppInfo
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.model.Song
+import com.ktune.shared.model.SongText
+import com.ktune.shared.util.doubleOrNull
+import com.ktune.shared.util.longOrNull
+import com.ktune.shared.util.stringOrNull
 import com.ktune.shared.settings.Settings
 import com.ktune.shared.settings.SongAddon
 import com.ktune.shared.settings.SourceIds
@@ -19,8 +23,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
 
 /** 曲の音声の取得元。 */
 sealed interface StreamSource {
@@ -62,7 +64,7 @@ internal class SongAddonClient(private val http: HttpClient) {
 
     suspend fun resolve(source: StreamSource.Addon, song: Song): ResolvedStream? {
         val url = buildUrl(source.addon.url, song)
-        return http.prepareGet(url) { header("User-Agent", "K-tune2 (https://github.com/jet1202/K-tune2)") }.execute { response ->
+        return http.prepareGet(url) { header("User-Agent", AppInfo.USER_AGENT) }.execute { response ->
             if (!response.status.isSuccess()) return@execute null
             val type = response.contentType()
             if (type != null && type.contentType == "audio") {
@@ -78,21 +80,19 @@ internal class SongAddonClient(private val http: HttpClient) {
                 )
             }
             val body = json.parseToJsonElement(response.bodyAsText()) as? JsonObject ?: return@execute null
-            val streamUrl = body.str("url") ?: return@execute null
+            val streamUrl = body.stringOrNull("url") ?: return@execute null
             ResolvedStream(
                 videoId = song.videoId,
                 url = streamUrl,
                 headers = (body["headers"] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }?.toMap().orEmpty(),
-                contentLength = (body["contentLength"] as? JsonPrimitive)?.longOrNull,
-                mimeType = body.str("mimeType"),
+                contentLength = body.longOrNull("contentLength"),
+                mimeType = body.stringOrNull("mimeType"),
                 chunkSize = CHUNK,
-                expiresAtEpochMs = (body["expiresAt"] as? JsonPrimitive)?.longOrNull,
-                loudnessDb = (body["loudnessDb"] as? JsonPrimitive)?.doubleOrNull,
+                expiresAtEpochMs = body.longOrNull("expiresAt"),
+                loudnessDb = body.doubleOrNull("loudnessDb"),
             )
         }
     }
-
-    private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
     companion object {
         private const val CHUNK = 1024L * 1024
@@ -101,10 +101,10 @@ internal class SongAddonClient(private val http: HttpClient) {
         fun buildUrl(template: String, song: Song): String {
             val values = mapOf(
                 "videoId" to song.videoId,
-                "title" to LrcLib.cleanTitle(song.title),
+                "title" to SongText.cleanTitle(song.title),
                 "artist" to song.artists,
                 "album" to song.album.orEmpty(),
-                "duration" to (LrcLib.parseDurationSec(song.durationText)?.toString() ?: ""),
+                "duration" to (SongText.parseDurationSec(song.durationText)?.toString() ?: ""),
             )
             val trimmed = template.trim()
             if (values.keys.any { "{$it}" in trimmed }) {

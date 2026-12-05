@@ -27,6 +27,7 @@ import com.ktune.android.KtuneApplication
 import com.ktune.android.MainActivity
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.network.SmbSongs
+import com.ktune.shared.util.runCatchingCancellable
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.settings.AppSettings
@@ -37,6 +38,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -64,7 +66,7 @@ class MusicService : MediaSessionService() {
             // 共有フォルダの曲には YouTube の音源の情報がない
             if (SmbSongs.isSmb(id)) null
             else if (app.downloads.isDownloaded(id)) app.downloads.storedStream(id)
-            else runCatching { youTube.resolveStream(id) }.getOrNull()
+            else runCatchingCancellable { youTube.resolveStream(id) }.getOrNull()
         }
         // 再生の準備のときに取得済みなので、たいていはすぐ返る。
         // 取得できていなければ、曲の出だしを待たせてでも先に調べる
@@ -79,7 +81,7 @@ class MusicService : MediaSessionService() {
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink = DefaultAudioSink.Builder(context)
                 .setAudioProcessors(arrayOf(gain, channels))
-                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
                 .build()
 
             override fun buildAudioRenderers(
@@ -129,8 +131,10 @@ class MusicService : MediaSessionService() {
         // イコライザーと同じ音声セッションで再生する
         player.audioSessionId = app.audioEffects.audioSessionId
         player.addListener(NextTrackPreloader(player, youTube, app.downloads::isDownloaded))
-        val normalizer = VolumeNormalizer(player, streamInfo, app.downloads::isDownloaded, app.settings, app.playbackDetails, scope)
-        player.addListener(normalizer)
+        val detailsTracker = PlaybackDetailsTracker(player, streamInfo, app.downloads::isDownloaded, app.settings, app.playbackDetails, scope)
+        player.addListener(detailsTracker)
+        val stableMonitor = StableGainMonitor(player, gain, app.playbackDetails, scope)
+        player.addListener(stableMonitor)
         scope.launch {
             app.settings.state.collect { s ->
                 channels.mono = s.mono
@@ -138,20 +142,11 @@ class MusicService : MediaSessionService() {
                 gain.enabled = s.normalizeVolume
                 gain.stable = s.stableVolume
                 gain.stableAmount = s.stableVolumeStrength
-                normalizer.apply()
+                detailsTracker.update()
+                stableMonitor.update()
             }
         }
-        // 「音量を一定にする」で今かけている量を、詳細の画面に出す
-        scope.launch {
-            while (true) {
-                delay(500)
-                val now = gain.stableGainDb?.toDouble()
-                app.playbackDetails.update { d ->
-                    if (d == null || d.videoId != player.currentMediaItem?.mediaId || d.stableGainDb == now) d else d.copy(stableGainDb = now)
-                }
-            }
-        }
-        player.addListener(Autoplay(player, youTube, (application as KtuneApplication).settings, scope))
+        player.addListener(Autoplay(player, youTube, app.settings, scope))
 
         val openApp = PendingIntent.getActivity(
             this,
@@ -192,6 +187,45 @@ class MusicService : MediaSessionService() {
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> =
             Futures.immediateFuture(mediaItems.map { it.withPlaybackUri() }.toMutableList())
+    }
+}
+
+/**
+ * 「音量を一定にする」で今かけている量を、詳細の画面に出す。
+ * オンで再生しているあいだだけ、0.5秒ごとに読む（止まっているときは読まない）。
+ */
+@UnstableApi
+private class StableGainMonitor(
+    private val player: Player,
+    private val gain: GainAudioProcessor,
+    private val details: MutableStateFlow<PlaybackDetails?>,
+    private val scope: CoroutineScope,
+) : Player.Listener {
+    private var job: Job? = null
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) = update()
+
+    fun update() {
+        val active = gain.stable && player.isPlaying
+        if (active && job?.isActive != true) {
+            job = scope.launch {
+                while (isActive) {
+                    publish()
+                    delay(500)
+                }
+            }
+        } else if (!active) {
+            job?.cancel()
+            job = null
+            publish()
+        }
+    }
+
+    private fun publish() {
+        val now = gain.stableGainDb?.toDouble()
+        details.update { d ->
+            if (d == null || d.videoId != player.currentMediaItem?.mediaId || d.stableGainDb == now) d else d.copy(stableGainDb = now)
+        }
     }
 }
 
@@ -247,7 +281,7 @@ private class Autoplay(
         if (requestedFor == seed) return
         requestedFor = seed
         scope.launch {
-            val radio = runCatching { youTube.radio(seed) }.getOrNull() ?: run { requestedFor = null; return@launch }
+            val radio = runCatchingCancellable { youTube.radio(seed) }.getOrNull() ?: run { requestedFor = null; return@launch }
             val queued = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).mediaId }
             val songs = radio.filterNot { it.videoId in queued }
             if (songs.isNotEmpty()) {
@@ -264,8 +298,9 @@ private class Autoplay(
 
 /**
  * 再生中の曲の音声の情報（音質・正規化の量など）を [details] に書く。
+ * （音量そのものは GainAudioProcessor が変える）
  */
-private class VolumeNormalizer(
+private class PlaybackDetailsTracker(
     private val player: Player,
     private val streamInfo: suspend (String) -> ResolvedStream?,
     private val isDownloaded: (String) -> Boolean,
@@ -276,11 +311,11 @@ private class VolumeNormalizer(
     private var job: Job? = null
 
     override fun onEvents(player: Player, events: Player.Events) {
-        if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) apply()
+        if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) update()
         if (events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) updateFormat()
     }
 
-    fun apply() {
+    fun update() {
         val videoId = player.currentMediaItem?.mediaId ?: run { details.value = null; return }
         if (details.value?.videoId != videoId) details.value = PlaybackDetails(videoId)
         job?.cancel()

@@ -19,7 +19,7 @@ class LicensesTest {
     fun mitStyleLicensesHaveCopyright() {
         OSS_LIBRARIES.filter { it.license == OssLicense.Mit || it.license == OssLicense.BouncyCastle }.forEach {
             assertFalse(it.copyright.isNullOrBlank(), it.name)
-            assertTrue(licenseText(it).startsWith(it.copyright!!), it.name)
+            assertTrue(licenseText(it).startsWith(it.copyright), it.name)
         }
     }
 

@@ -14,6 +14,7 @@ internal object Parsers {
     private const val ARTIST_PAGE = "MUSIC_PAGE_TYPE_ARTIST"
     private const val CHANNEL_PAGE = "MUSIC_PAGE_TYPE_USER_CHANNEL"
     private const val ALBUM_PAGE = "MUSIC_PAGE_TYPE_ALBUM"
+    private val ARTIST_PAGES = setOf(ARTIST_PAGE, CHANNEL_PAGE)
 
     // ---------- ホーム ----------
 
@@ -92,17 +93,18 @@ internal object Parsers {
         val thumbnail = header?.bestThumbnail()
 
         // 自分のプレイリストには「おすすめ」の棚も混ざるので、本体の棚を優先する
-        val shelf = root.findFirst("musicPlaylistShelfRenderer")
-            ?: root.findFirst("musicShelfRenderer")
-            ?: root
+        val playlistShelf = root.findFirst("musicPlaylistShelfRenderer")
+        val shelf = playlistShelf ?: root.findFirst("musicShelfRenderer") ?: root
         val albumArtist = header?.get("straplineTextOne").text
+        // アルバムの画面なら、曲のアルバム名にアルバムの題名を入れる
+        val albumTitle = title.takeIf { header != null && playlistShelf == null }
         val songs = shelf.findAll("musicResponsiveListItemRenderer").mapNotNull { listItemSong(it) }
             .map { song ->
                 // アルバムの曲は個別のサムネイルやアーティスト名を持たないことがある
                 song.copy(
                     thumbnailUrl = song.thumbnailUrl ?: thumbnail,
                     artists = song.artists.ifBlank { albumArtist.orEmpty() },
-                    album = song.album ?: title.takeIf { header != null && root.findFirst("musicPlaylistShelfRenderer") == null },
+                    album = song.album ?: albumTitle,
                 )
             }
         return CollectionPage(title, subtitle, thumbnail, songs, continuation(shelf))
@@ -177,7 +179,7 @@ internal object Parsers {
         val title = columns.getOrNull(0).text ?: return null
         val runs = columns.drop(1).flatMap { it?.get("runs").array }
 
-        val artistRuns = runs.filter { pageTypeOf(it) in setOf(ARTIST_PAGE, CHANNEL_PAGE) }
+        val artistRuns = runs.filter { pageTypeOf(it) in ARTIST_PAGES }
         val artists = if (artistRuns.isNotEmpty()) {
             artistRuns.joinToString(", ") { it["text"].str.orEmpty() }
         } else {

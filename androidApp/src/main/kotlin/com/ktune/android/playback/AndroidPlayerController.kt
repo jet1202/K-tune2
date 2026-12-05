@@ -38,8 +38,15 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
     private val pending = mutableListOf<MediaController.() -> Unit>()
     private var lastError: String? = null
 
+    /** 再生キュー。曲の数が多いと作るのに時間がかかるので、キューが変わったときだけ作り直す。 */
+    private var queue: List<Song> = emptyList()
+    private var queueChanged = true
+
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = refresh()
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED)) queueChanged = true
+            refresh()
+        }
 
         override fun onPlayerError(error: PlaybackException) {
             lastError = "再生できませんでした: ${error.cause?.message ?: error.message ?: error.errorCodeName}"
@@ -53,6 +60,7 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
             val c = MediaController.Builder(context, token).buildAsync().await()
             c.addListener(listener)
             controller = c
+            queueChanged = true
             applyRepeatMode(c, repeatOne = c.repeatMode == Player.REPEAT_MODE_ONE)
             pending.forEach { it(c) }
             pending.clear()
@@ -175,7 +183,10 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
             _state.value = _state.value.copy(endAction = settings.state.value.endAction)
             return
         }
-        val queue = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
+        if (queueChanged) {
+            queue = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
+            queueChanged = false
+        }
         _state.value = PlayerState(
             current = c.currentMediaItem?.toSong(),
             isPlaying = c.isPlaying,

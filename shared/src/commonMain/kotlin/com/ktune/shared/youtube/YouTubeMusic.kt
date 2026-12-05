@@ -6,6 +6,7 @@ import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.CommentPage
 import com.ktune.shared.lyrics.KuGouLyrics
 import com.ktune.shared.lyrics.LrcLib
+import com.ktune.shared.model.SongText
 import com.ktune.shared.lyrics.LrcRedLyrics
 import com.ktune.shared.lyrics.Lyrics
 import com.ktune.shared.model.HomeSection
@@ -13,6 +14,8 @@ import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.model.Song
 import com.ktune.shared.network.createHttpClient
+import com.ktune.shared.util.LruCache
+import com.ktune.shared.util.runCatchingCancellable
 import com.metrolist.innertubex.InnerTube
 import com.metrolist.innertubex.cipher.PlayerConfigRepository
 import com.metrolist.innertubex.cipher.RemotePlayerConfigStore
@@ -67,10 +70,12 @@ class YouTubeMusic(
         innerTube = innerTube,
     )
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     private val _session = MutableStateFlow<AuthSession?>(null)
     val session: StateFlow<AuthSession?> = _session.asStateFlow()
 
-    val isLoggedIn: Boolean get() = _session.value != null
+    private val isLoggedIn: Boolean get() = _session.value != null
 
     // ---------- ログイン ----------
 
@@ -148,7 +153,7 @@ class YouTubeMusic(
     private val lrcLib = LrcLib(httpClient)
     private val kuGou = KuGouLyrics(httpClient)
     private val lrcRed = LrcRedLyrics(httpClient)
-    private val lyricsCache = mutableMapOf<String, Lyrics?>()
+    private val lyricsCache = LruCache<String, Lyrics?>(200)
     private val lyricsMutex = Mutex()
 
     /** 歌詞を探す順番（設定の「歌詞の取得元」で有効なもの）。 */
@@ -170,7 +175,7 @@ class YouTubeMusic(
         var firstPlain: Lyrics? = null
         var result: Lyrics? = null
         for (id in order) {
-            val found = runCatching {
+            val found = runCatchingCancellable {
                 when (id) {
                     SourceIds.LRCLIB -> lrcLib.find(song)
                     SourceIds.YT_MUSIC -> youTubeMusicLyrics(song.videoId)
@@ -178,7 +183,7 @@ class YouTubeMusic(
                     SourceIds.LRC_RED -> lrcRed.find(song)
                     else -> null
                 }
-            }.getOrNull()?.takeUnless { l -> l.lines.all { it.text.isBlank() } } ?: continue
+            }.getOrNull()?.takeUnless { it.isBlank } ?: continue
             if (found.synced || !preferSynced) {
                 result = found
                 break
@@ -211,10 +216,9 @@ class YouTubeMusic(
 
     // ---------- 再生URLの解決 ----------
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     // 曲IDと音質ごとに覚えておく（再生とダウンロードで音質が違うことがある）
     private data class StreamKey(val videoId: String, val quality: StreamQuality, val sources: String)
-    private val streamCache = mutableMapOf<StreamKey, ResolvedStream>()
+    private val streamCache = LruCache<StreamKey, ResolvedStream>(100)
     private val inFlight = mutableMapOf<StreamKey, Deferred<ResolvedStream>>()
     private val streamMutex = Mutex()
     private var prewarmJob: Job? = null
@@ -225,12 +229,12 @@ class YouTubeMusic(
      */
     fun prewarm() {
         if (prewarmJob?.isActive == true) return
-        prewarmJob = scope.launch { runCatching { extractor.prewarm() } }
+        prewarmJob = scope.launch { runCatchingCancellable { extractor.prewarm() } }
     }
 
     /** 次に再生する曲のURLを、裏で先に取得しておく。 */
     fun preload(videoId: String) {
-        scope.launch { runCatching { resolveStream(videoId) } }
+        scope.launch { runCatchingCancellable { resolveStream(videoId) } }
     }
 
     /**
@@ -265,14 +269,14 @@ class YouTubeMusic(
     var songSourcesProvider: () -> List<StreamSource> = { listOf(StreamSource.YouTubeMusic, StreamSource.YouTube) }
 
     /** 曲名やアーティスト名（アドオンや、音源版・MV版を探すのに使う）。再生キューに入れた曲を覚えておく。 */
-    private val songHints = mutableMapOf<String, Song>()
+    private val songHints = LruCache<String, Song>(1000)
 
     fun rememberSong(song: Song) {
         if (song.title.isBlank()) return
         scope.launch { streamMutex.withLock { songHints[song.videoId] = song } }
     }
 
-    private val versionCache = mutableMapOf<Pair<String, Boolean>, String?>()
+    private val versionCache = LruCache<Pair<String, Boolean>, String?>(500)
     private val addonClient = SongAddonClient(httpClient)
 
     /** 取得元を順番に試す。 */
@@ -281,14 +285,14 @@ class YouTubeMusic(
         val hint = streamMutex.withLock { songHints[videoId] }
         var original: Result<YouTubeAudio>? = null
         suspend fun original(): YouTubeAudio =
-            (original ?: runCatching { extractYouTube(videoId, quality) }.also { original = it }).getOrThrow()
+            (original ?: runCatchingCancellable { extractYouTube(videoId, quality) }.also { original = it }).getOrThrow()
         val failures = mutableListOf<String>()
         for (source in sources) {
             try {
                 val resolved = when (source) {
                     StreamSource.YouTubeMusic, StreamSource.YouTube -> {
                         val wantSong = source == StreamSource.YouTubeMusic
-                        val base = runCatching { original() }.getOrNull()
+                        val base = runCatchingCancellable { original() }.getOrNull()
                         if (base != null && base.isSong(wantSong)) {
                             base.stream
                         } else {
@@ -301,7 +305,7 @@ class YouTubeMusic(
                         }
                     }
                     is StreamSource.Addon -> {
-                        val info = hint ?: runCatching { original() }.getOrNull()?.asSong(videoId) ?: Song(videoId, "", "")
+                        val info = hint ?: runCatchingCancellable { original() }.getOrNull()?.asSong(videoId) ?: Song(videoId, "", "")
                         addonClient.resolve(source, info) ?: error("見つかりませんでした")
                     }
                 }
@@ -337,7 +341,7 @@ class YouTubeMusic(
         }
 
         fun asSong(videoId: String): Song? = title?.let {
-            Song(videoId, it, author?.removeSuffix(" - Topic").orEmpty(), durationText = durationSeconds?.let { s -> "${s / 60}:${(s % 60).toString().padStart(2, '0')}" })
+            Song(videoId, it, author?.removeSuffix(" - Topic").orEmpty(), durationText = durationSeconds?.let(SongText::formatDuration))
         }
     }
 
@@ -348,8 +352,8 @@ class YouTubeMusic(
     private suspend fun findVersion(song: Song, wantSong: Boolean): String? {
         val cacheKey = song.videoId to wantSong
         streamMutex.withLock { if (cacheKey in versionCache) return versionCache[cacheKey] }
-        val title = LrcLib.cleanTitle(song.title)
-        val artist = song.artists.split(",", "、", "&").first().trim()
+        val title = SongText.cleanTitle(song.title)
+        val artist = SongText.mainArtist(song.artists)
         val params = if (wantSong) SEARCH_SONGS else SEARCH_VIDEOS
         val results = innerTube.search(client, query = "$title $artist".trim(), params = params, setLogin = isLoggedIn).json()
         val candidates = Parsers.search(results).flatMap { it.items }.filterIsInstance<MusicItem.SongItem>().map { it.song }
@@ -361,19 +365,19 @@ class YouTubeMusic(
     private fun sameSong(original: Song, title: String, artist: String, candidate: Song): Boolean {
         fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
         val a = norm(title)
-        val b = norm(LrcLib.cleanTitle(candidate.title))
+        val b = norm(SongText.cleanTitle(candidate.title))
         if (a.isEmpty() || b.isEmpty()) return false
         val titleOk = a == b || (a.length >= 3 && b.contains(a)) || (b.length >= 3 && a.contains(b))
         val artistOk = artist.isBlank() || norm(candidate.artists).contains(norm(artist)) ||
             norm(candidate.title).contains(norm(artist)) || norm(artist).contains(norm(candidate.artists).ifEmpty { "-" })
         // 長さが大きく違うものは、予告編やショート版など別物とみなす（MV は前後に映像が付くので少し長め）
-        val d1 = LrcLib.parseDurationSec(original.durationText)
-        val d2 = LrcLib.parseDurationSec(candidate.durationText)
+        val d1 = SongText.parseDurationSec(original.durationText)
+        val d2 = SongText.parseDurationSec(candidate.durationText)
         val durationOk = d1 == null || d2 == null || d2.toDouble() / d1 in 0.8..1.6
         return titleOk && artistOk && durationOk && original.videoId != candidate.videoId
     }
 
-    private val videoTypeCache = mutableMapOf<String, String?>()
+    private val videoTypeCache = LruCache<String, String?>(500)
 
     /**
      * 動画の種類（MUSIC_VIDEO_TYPE_ATV＝音源、_OMV＝公式MV、_UGC＝ユーザーの動画 など）。
@@ -381,10 +385,10 @@ class YouTubeMusic(
      */
     private suspend fun musicVideoTypeOf(videoId: String): String? {
         streamMutex.withLock { if (videoId in videoTypeCache) return videoTypeCache[videoId] }
-        val fromPlayer = runCatching {
+        val fromPlayer = runCatchingCancellable {
             innerTube.player(client, videoId).json().findFirst("videoDetails")?.get("musicVideoType").str
         }.getOrNull()
-        val type = fromPlayer ?: runCatching {
+        val type = fromPlayer ?: runCatchingCancellable {
             innerTube.next(client, videoId = videoId, playlistId = "RDAMVM$videoId").json()
                 .findAll("playlistPanelVideoRenderer")
                 .firstOrNull { it["videoId"].str == videoId }
@@ -448,7 +452,7 @@ class YouTubeMusic(
 
     /** URLの期限切れ（HTTP 403など）のときに呼び、次回は取り直す。 */
     suspend fun invalidateStream(videoId: String) {
-        streamMutex.withLock { streamCache.keys.removeAll { it.videoId == videoId } }
+        streamMutex.withLock { streamCache.removeIf { it.videoId == videoId } }
     }
 
     private companion object {

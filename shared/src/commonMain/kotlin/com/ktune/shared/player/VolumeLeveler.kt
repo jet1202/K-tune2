@@ -117,7 +117,7 @@ class VolumeLeveler {
         const val STRENGTH = 0.6f
         const val MAX_BOOST_DB = 10f
         const val MAX_CUT_DB = 10f
-        /** 強さの上限（150%）。 */
+        /** 強さの上限（100%）。 */
         const val MAX_AMOUNT = 1f
         /** 設定を変えていないときの強さ。 */
         const val DEFAULT_AMOUNT = 0.7f

@@ -1,6 +1,6 @@
 package com.ktune.shared
 
-import com.ktune.shared.lyrics.LrcLib
+import com.ktune.shared.model.SongText
 import com.ktune.shared.lyrics.LrcParser
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.AuthSession
@@ -65,9 +65,11 @@ class LyricsTest {
 
     @Test
     fun cleansTitleAndDuration() {
-        assertEquals("Every Breath You Take", LrcLib.cleanTitle("Every Breath You Take Video"))
-        assertEquals("lulu.", LrcLib.cleanTitle("lulu. (Official Music Video)"))
-        assertEquals(296, LrcLib.parseDurationSec("4:56"))
-        assertNull(LrcLib.parseDurationSec(null))
+        assertEquals("Every Breath You Take", SongText.cleanTitle("Every Breath You Take Video"))
+        assertEquals("lulu.", SongText.cleanTitle("lulu. (Official Music Video)"))
+        assertEquals(296, SongText.parseDurationSec("4:56"))
+        assertNull(SongText.parseDurationSec(null))
+        assertEquals("4:56", SongText.formatDuration(296))
+        assertEquals("King Gnu", SongText.mainArtist("King Gnu feat. 菅田将暉"))
     }
 }

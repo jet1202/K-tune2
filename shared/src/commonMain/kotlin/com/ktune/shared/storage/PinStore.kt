@@ -23,8 +23,6 @@ class PinStore(private val store: KeyValueStore) {
     private val _pins = MutableStateFlow(load())
     val pins: StateFlow<List<MusicItem.CollectionItem>> = _pins.asStateFlow()
 
-    fun isPinned(browseId: String): Boolean = _pins.value.any { it.browseId == browseId }
-
     fun toggle(item: MusicItem.CollectionItem) {
         val current = _pins.value
         val next = if (current.any { it.browseId == item.browseId }) {

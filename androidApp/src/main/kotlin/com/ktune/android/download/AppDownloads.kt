@@ -6,7 +6,6 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
-import androidx.media3.exoplayer.offline.DefaultDownloaderFactory
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
@@ -84,6 +83,9 @@ class AppDownloads(
 
     private var progressJob: Job? = null
 
+    /** ダウンロードに保存した曲の情報を、変換した結果。一覧を読み直すたびに変換しないよう覚えておく。 */
+    private val songs = HashMap<String, Song>()
+
     init {
         refresh()
         scope.launch {
@@ -106,12 +108,12 @@ class AppDownloads(
     }
 
     override fun download(songs: List<Song>) {
-        val existing = manager.currentDownloads.associateBy { it.request.id } +
-            _entries.value.filter { it.status == DownloadStatus.Completed }.associate { it.song.videoId to null }
+        // ダウンロード中・ダウンロード済みの曲は飛ばす（失敗した曲はやり直す）
+        val skip = manager.currentDownloads.filter { it.state != Download.STATE_FAILED }.mapTo(HashSet()) { it.request.id } +
+            _entries.value.filter { it.status == DownloadStatus.Completed }.map { it.song.videoId }
         // 共有フォルダの曲はダウンロードしない（もともと手元のネットワークにある）
         songs.filterNot { SmbSongs.isSmb(it.videoId) }.distinctBy { it.videoId }.forEach { song ->
-            val current = existing[song.videoId]
-            if (song.videoId in existing && current?.state != Download.STATE_FAILED) return@forEach
+            if (song.videoId in skip) return@forEach
             val request = DownloadRequest.Builder(song.videoId, songUri(song.videoId, song))
                 .setCustomCacheKey(song.videoId)
                 .setData(json.encodeToString(Song.serializer(), song).encodeToByteArray())
@@ -139,7 +141,7 @@ class AppDownloads(
             while (cursor.moveToNext()) {
                 val d = cursor.download
                 if (d.state == Download.STATE_REMOVING) continue
-                val song = runCatching { json.decodeFromString(Song.serializer(), d.request.data.decodeToString()) }.getOrNull() ?: continue
+                val song = songOf(d) ?: continue
                 list += d to song
             }
         }
@@ -158,9 +160,14 @@ class AppDownloads(
                 bytes = d.bytesDownloaded,
             )
         }
+        songs.keys.retainAll(list.mapTo(HashSet()) { it.first.request.id })
         completed = list.filter { it.first.state == Download.STATE_COMPLETED }.mapTo(HashSet()) { it.first.request.id }
         updateProgressPolling()
     }
+
+    private fun songOf(download: Download): Song? = songs[download.request.id]
+        ?: runCatching { json.decodeFromString(Song.serializer(), download.request.data.decodeToString()) }.getOrNull()
+            ?.also { songs[download.request.id] = it }
 
     /** ダウンロード中は、1秒ごとに進み具合を更新する（DownloadManager は進み具合を知らせてくれないため）。 */
     private fun updateProgressPolling() {

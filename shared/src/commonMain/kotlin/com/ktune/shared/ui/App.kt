@@ -1,5 +1,9 @@
 package com.ktune.shared.ui
 
+import com.ktune.shared.util.LruCache
+import com.ktune.shared.util.runCatchingCancellable
+import androidx.compose.foundation.layout.Arrangement
+import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.session.AccountStore
 import com.ktune.shared.session.SavedAccount
 
@@ -29,7 +33,6 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,14 +50,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,12 +67,9 @@ import com.ktune.shared.model.Song
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.download.Downloads
-import com.ktune.shared.download.DownloadStatus
 import kotlinx.coroutines.flow.StateFlow
 import com.ktune.shared.storage.PinStore
 import com.ktune.shared.storage.LocalPlaylistStore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.network.NetworkShares
@@ -135,21 +133,16 @@ fun KtuneApp(
     onLoginClick: () -> Unit,
     platform: PlatformFeatures = PlatformFeatures(),
 ) {
-    val themeSettings by settings.state.collectAsState()
-    KtuneTheme(themeSettings) {
+    val appSettings by settings.state.collectAsState()
+    KtuneTheme(appSettings) {
         val session by youTube.session.collectAsState()
         val playerState by player.state.collectAsState()
         val pins by pinStore.pins.collectAsState()
         val localPlaylists by playlistStore.playlists.collectAsState()
-        // プレイリストに追加しようとしている曲（ダイアログを出す）
-        var addingToPlaylist by remember { mutableStateOf<List<Song>?>(null) }
-        var creatingPlaylist by remember { mutableStateOf(false) }
+        val playlistDialogs = remember { PlaylistDialogState() }
         val smbServers = platform.networkShares?.servers?.collectAsState()?.value
         var editingSmb by remember { mutableStateOf<SmbServer?>(null) }
         var addingSmb by remember { mutableStateOf(false) }
-        var renamingPlaylist by remember { mutableStateOf<String?>(null) }
-        var deletingPlaylist by remember { mutableStateOf<String?>(null) }
-        val appSettings by settings.state.collectAsState()
         val downloadEntries = platform.downloads?.entries?.collectAsState()?.value
         val downloadStates = remember(downloadEntries) { downloadEntries?.associateBy { it.song.videoId } }
         val scope = rememberCoroutineScope()
@@ -171,12 +164,13 @@ fun KtuneApp(
             activeAccountId?.let { accountStore.updateInfo(it, info) }
         }
 
-        // プレイリストの全曲（まだ読み込んでいない続きも含む）。何度も取りに行かないよう覚えておく
-        val fullLists = remember { mutableStateMapOf<String, Deferred<List<Song>>>() }
+        // プレイリストの全曲（まだ読み込んでいない続きも含む）。何度も取りに行かないよう、最近開いたものだけ覚えておく。
+        // アカウントを切り替えたら中身が変わるので、覚え直す
+        val fullLists = remember(session) { LruCache<String, Deferred<List<Song>>>(20) }
         fun fullSongs(browseId: String, page: CollectionPage): Deferred<List<Song>> =
             fullLists.getOrPut(browseId) {
                 scope.async {
-                    (page.songs + runCatching { youTube.collectionRest(page.continuation) }.getOrDefault(emptyList()))
+                    (page.songs + runCatchingCancellable { youTube.collectionRest(page.continuation) }.getOrDefault(emptyList()))
                         .distinctBy { it.videoId }
                 }
             }
@@ -228,7 +222,7 @@ fun KtuneApp(
                 }
 
                 override fun addToPlaylist(songs: List<Song>) {
-                    if (songs.isNotEmpty()) addingToPlaylist = songs
+                    if (songs.isNotEmpty()) playlistDialogs.adding = songs
                 }
 
                 override fun removeDownload(song: Song) {
@@ -241,6 +235,11 @@ fun KtuneApp(
         /** 曲一覧から1曲選んだとき：その曲から一覧の最後までをキューに入れる。 */
         fun playFromList(songs: List<Song>, index: Int) {
             player.playQueue(songs.drop(index), 0)
+        }
+
+        /** 曲一覧の「再生」「シャッフル」と曲のタップ。シャッフルなら一覧の全曲を並べ替えて入れる。 */
+        fun playSongs(songs: List<Song>, index: Int, shuffle: Boolean) {
+            if (shuffle) player.playQueue(songs, 0, shuffle = true) else playFromList(songs, index)
         }
 
         fun openItem(item: MusicItem, siblings: List<MusicItem> = emptyList()) {
@@ -284,19 +283,10 @@ fun KtuneApp(
                             TopAppBar(
                                 title = {
                                     Text(
-                                        when (route) {
-                                            is Route.Collection -> route.item.title
-                                            Route.Account -> "アカウントの管理"
-                                            Route.Settings -> "設定"
-                                            Route.Equalizer -> "イコライザー・バランス"
-                                            Route.LyricsSources -> "歌詞の取得元"
-                                            Route.SongSources -> "曲の取得元"
-                                            Route.Licenses -> "オープンソースライセンス"
-                                            is Route.LocalPlaylist -> playlistStore.get(route.id)?.name.orEmpty()
-                                            is Route.SmbFolder -> route.path.substringAfterLast('/').ifBlank {
-                                                smbServers?.firstOrNull { it.id == route.serverId }?.name.orEmpty()
-                                            }
-                                        },
+                                        route.title(
+                                            playlistName = { id -> localPlaylists.firstOrNull { it.id == id }?.name },
+                                            serverName = { id -> smbServers?.firstOrNull { it.id == id }?.name },
+                                        ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -340,8 +330,8 @@ fun KtuneApp(
                                             onPlayNext = { songActions.playNext(songs) },
                                             onAddToQueue = { songActions.addToQueue(songs) },
                                             onDownloadAll = platform.downloads?.let { { songActions.download(songs) } },
-                                            onRename = { renamingPlaylist = route.id },
-                                            onDelete = { deletingPlaylist = route.id },
+                                            onRename = { playlistDialogs.renaming = route.id },
+                                            onDelete = { playlistDialogs.deleting = route.id },
                                         )
                                     }
                                 },
@@ -388,9 +378,7 @@ fun KtuneApp(
                                     LocalPlaylistScreen(
                                         playlist = playlist,
                                         currentVideoId = playerState.current?.videoId,
-                                        onPlay = { songs, index, shuffle ->
-                                            if (shuffle) player.playQueue(songs, 0, shuffle = true) else playFromList(songs, index)
-                                        },
+                                        onPlay = ::playSongs,
                                         onMove = { from, to -> playlistStore.move(playlist.id, from, to) },
                                         onRemove = { index ->
                                             playlistStore.removeAt(playlist.id, index)
@@ -418,25 +406,20 @@ fun KtuneApp(
                                 onOpenLicenses = { stack += Route.Licenses },
                                 appVersion = platform.appVersion,
                                 contentPadding = listPadding,
-                                downloadSummary = downloadEntries?.let { list ->
-                                    val done = list.filter { it.status == DownloadStatus.Completed }
-                                    "${done.size}曲・${formatBytes(done.sumOf { it.bytes })}"
-                                },
+                                downloadSummary = downloadEntries?.let(::downloadSummary),
                                 onDeleteAllDownloads = platform.downloads?.let { d -> { d.removeAll(); toast("ダウンロードした曲をすべて削除しました") } },
                             )
                             is Route.SmbFolder -> {
-                                val server = smbServers?.firstOrNull { it.id == route.serverId }
                                 val shares = platform.networkShares
-                                if (server != null && shares != null) {
+                                val server = smbServers?.firstOrNull { it.id == route.serverId }
+                                if (shares != null && server != null) {
                                     SmbFolderScreen(
                                         server = server,
                                         path = route.path,
                                         shares = shares,
                                         currentVideoId = playerState.current?.videoId,
                                         onOpenFolder = { stack += Route.SmbFolder(server.id, it) },
-                                        onPlay = { songs, index, shuffle ->
-                                            if (shuffle) player.playQueue(songs, 0, shuffle = true) else playFromList(songs, index)
-                                        },
+                                        onPlay = ::playSongs,
                                         contentPadding = listPadding,
                                     )
                                 }
@@ -455,6 +438,7 @@ fun KtuneApp(
                             Route.Equalizer -> EqualizerScreen(
                                 settings = appSettings,
                                 onChange = settings::update,
+                                onPreview = settings::preview,
                                 info = platform.equalizer,
                                 contentPadding = listPadding,
                             )
@@ -495,13 +479,11 @@ fun KtuneApp(
                                     contentPadding = listPadding,
                                     downloads = downloadEntries,
                                     currentVideoId = playerState.current?.videoId,
-                                    onPlayDownloads = { songs, index, shuffle ->
-                                        if (shuffle) player.playQueue(songs, 0, shuffle = true) else playFromList(songs, index)
-                                    },
+                                    onPlayDownloads = ::playSongs,
                                     onRetryDownload = { songActions.download(listOf(it)) },
                                     localPlaylists = localPlaylists,
                                     onOpenLocalPlaylist = { stack += Route.LocalPlaylist(it.id) },
-                                    onCreatePlaylist = { creatingPlaylist = true },
+                                    onCreatePlaylist = { playlistDialogs.creating = true },
                                     smbServers = smbServers,
                                     onOpenSmb = { stack += Route.SmbFolder(it.id, it.path) },
                                     onEditSmb = { editingSmb = it },
@@ -534,29 +516,13 @@ fun KtuneApp(
                 }
 
                 infoSong?.let { SongInfoDialog(it, onDismiss = { infoSong = null }) }
-                addingToPlaylist?.let { songs ->
-                    AddToPlaylistDialog(
-                        songCount = songs.size,
-                        playlists = localPlaylists,
-                        onAdd = { p ->
-                            val added = playlistStore.addSongs(p.id, songs)
-                            addingToPlaylist = null
-                            toast(
-                                when {
-                                    added == 0 -> "「${p.name}」にはすでに入っています"
-                                    songs.size == 1 -> "「${p.name}」に追加しました"
-                                    else -> "「${p.name}」に${added}曲を追加しました"
-                                },
-                            )
-                        },
-                        onCreate = { name ->
-                            playlistStore.create(name, songs)
-                            addingToPlaylist = null
-                            toast("プレイリスト「$name」を作成しました")
-                        },
-                        onDismiss = { addingToPlaylist = null },
-                    )
-                }
+                PlaylistDialogs(
+                    state = playlistDialogs,
+                    store = playlistStore,
+                    onMessage = ::toast,
+                    onCreated = { id -> stack += Route.LocalPlaylist(id) },
+                    onDeleted = { id -> if ((stack.lastOrNull() as? Route.LocalPlaylist)?.id == id) stack.removeLastOrNull() },
+                )
                 val shares = platform.networkShares
                 if (shares != null && (addingSmb || editingSmb != null)) {
                     SmbServerDialog(
@@ -578,47 +544,22 @@ fun KtuneApp(
                     )
                 }
 
-                if (creatingPlaylist) {
-                    PlaylistNameDialog(
-                        title = "新しいプレイリスト",
-                        confirmLabel = "作成",
-                        onConfirm = { name ->
-                            creatingPlaylist = false
-                            val id = playlistStore.create(name)
-                            stack += Route.LocalPlaylist(id)
-                        },
-                        onDismiss = { creatingPlaylist = false },
-                    )
-                }
-                renamingPlaylist?.let { id ->
-                    PlaylistNameDialog(
-                        title = "名前を変更",
-                        confirmLabel = "変更",
-                        initial = playlistStore.get(id)?.name.orEmpty(),
-                        onConfirm = { name -> playlistStore.rename(id, name); renamingPlaylist = null },
-                        onDismiss = { renamingPlaylist = null },
-                    )
-                }
-                deletingPlaylist?.let { id ->
-                    val name = playlistStore.get(id)?.name.orEmpty()
-                    AlertDialog(
-                        onDismissRequest = { deletingPlaylist = null },
-                        title = { Text("「$name」を削除しますか？") },
-                        text = { Text("プレイリストを削除しても、ダウンロードした曲は消えません。") },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                deletingPlaylist = null
-                                if ((stack.lastOrNull() as? Route.LocalPlaylist)?.id == id) stack.removeLastOrNull()
-                                playlistStore.delete(id)
-                                toast("プレイリストを削除しました")
-                            }) { Text("削除") }
-                        },
-                        dismissButton = { TextButton(onClick = { deletingPlaylist = null }) { Text("キャンセル") } },
-                    )
-                }
             }
         }
     }
+}
+
+/** 上部バーに出す画面の題名。 */
+private fun Route.title(playlistName: (String) -> String?, serverName: (String) -> String?): String = when (this) {
+    is Route.Collection -> item.title
+    Route.Account -> "アカウントの管理"
+    Route.Settings -> "設定"
+    Route.Equalizer -> "イコライザー・バランス"
+    Route.LyricsSources -> "歌詞の取得元"
+    Route.SongSources -> "曲の取得元"
+    Route.Licenses -> "オープンソースライセンス"
+    is Route.LocalPlaylist -> playlistName(id).orEmpty()
+    is Route.SmbFolder -> path.substringAfterLast('/').ifBlank { serverName(serverId).orEmpty() }
 }
 
 private fun <T, R> Load<T>.mapReady(transform: (T) -> R): Load<R> = when (this) {
@@ -638,7 +579,7 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clickable { onSelect(t) },
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(t.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
                     Text(t.label, color = color, fontSize = 10.sp, lineHeight = 12.sp)
@@ -651,7 +592,7 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
 /** ホーム右上のアカウントボタンと、そのメニュー。 */
 @Composable
 private fun AccountMenu(
-    account: com.ktune.shared.model.AccountInfo?,
+    account: AccountInfo?,
     otherAccounts: List<SavedAccount>,
     onSwitch: (String) -> Unit,
     onAddAccount: () -> Unit,

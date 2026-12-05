@@ -1,5 +1,6 @@
 package com.ktune.shared.ui
 
+import com.ktune.shared.util.runCatchingCancellable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,7 +62,7 @@ fun SearchScreen(
     LaunchedEffect(input) {
         if (input == submitted) return@LaunchedEffect
         delay(300)
-        suggestions = runCatching { youTube.searchSuggestions(input) }.getOrDefault(emptyList())
+        suggestions = runCatchingCancellable { youTube.searchSuggestions(input) }.getOrDefault(emptyList())
     }
 
     fun submit(query: String) {
@@ -141,27 +142,18 @@ private fun SearchResults(
                         onClick = { onPlaySong(item, songsInSection) },
                         isCurrent = item.song.videoId == currentVideoId,
                     )
-                    is MusicItem.CollectionItem -> Row(
-                        Modifier.fillMaxWidth().clickable { onOpen(item) }.padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Artwork(
-                            item.thumbnailUrl,
-                            48.dp,
-                            shape = if (item.kind == CollectionKind.Artist) CircleShape else RoundedCornerShape(6.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                item.subtitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    is MusicItem.CollectionItem -> TwoLineRow(
+                        title = item.title,
+                        subtitle = item.subtitle,
+                        onClick = { onOpen(item) },
+                        artwork = {
+                            Artwork(
+                                item.thumbnailUrl,
+                                48.dp,
+                                shape = if (item.kind == CollectionKind.Artist) CircleShape else RoundedCornerShape(6.dp),
                             )
-                        }
-                    }
+                        },
+                    )
                 }
             }
             item { Spacer(Modifier.height(8.dp)) }

@@ -40,6 +40,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as KtuneApplication
         player = AndroidPlayerController(this, app.settings)
+        val platform = PlatformFeatures(
+            appVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
+            openOutputSwitcher = ::openOutputSwitcher,
+            equalizer = app.audioEffects.equalizerInfo,
+            playbackDetails = app.playbackDetails,
+            downloads = app.downloads,
+            networkShares = app.smbShares,
+        )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -75,14 +83,7 @@ class MainActivity : ComponentActivity() {
                     pinStore = app.pinStore,
                     playlistStore = app.playlistStore,
                     settings = app.settings,
-                    platform = PlatformFeatures(
-                        appVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
-                        openOutputSwitcher = ::openOutputSwitcher,
-                        equalizer = app.audioEffects.equalizerInfo,
-                    playbackDetails = app.playbackDetails,
-                    downloads = app.downloads,
-                    networkShares = app.smbShares,
-                    ),
+                    platform = platform,
                     accountStore = app.accountStore,
                     onLoginClick = { showLogin = true },
                 )

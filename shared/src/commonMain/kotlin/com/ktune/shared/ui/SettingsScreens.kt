@@ -62,7 +62,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,7 +76,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.settings.SeekSecondsChoices
 import com.ktune.shared.settings.Settings
@@ -141,12 +139,12 @@ fun AccountScreen(
     }
 
     confirmLogout?.let { target ->
-        AlertDialog(
-            onDismissRequest = { confirmLogout = null },
-            title = { Text("${target.info?.name ?: "このアカウント"} からログアウトしますか？") },
-            text = { Text("このアプリに保存したログイン情報を消します。ダウンロードした曲やアプリ内のプレイリストは消えません。") },
-            confirmButton = { TextButton(onClick = { confirmLogout = null; onLogout(target.id) }) { Text("ログアウト") } },
-            dismissButton = { TextButton(onClick = { confirmLogout = null }) { Text("キャンセル") } },
+        ConfirmDialog(
+            title = "${target.info?.name ?: "このアカウント"} からログアウトしますか？",
+            text = "このアプリに保存したログイン情報を消します。ダウンロードした曲やアプリ内のプレイリストは消えません。",
+            confirmLabel = "ログアウト",
+            onConfirm = { onLogout(target.id) },
+            onDismiss = { confirmLogout = null },
         )
     }
 }
@@ -207,25 +205,21 @@ fun SettingsScreen(
 
         item { SettingsHeader("音声") }
         item {
-            SettingsRow(
+            SwitchRow(
                 "音量の正規化",
                 summary = "曲ごとの音量の差をそろえて、どの曲も同じくらいの大きさで再生します",
                 icon = Icons.Default.GraphicEq,
-                onClick = { onChange { it.copy(normalizeVolume = !it.normalizeVolume) } },
-                trailing = {
-                    Switch(checked = settings.normalizeVolume, onCheckedChange = { v -> onChange { it.copy(normalizeVolume = v) } })
-                },
+                checked = settings.normalizeVolume,
+                onCheckedChange = { v -> onChange { it.copy(normalizeVolume = v) } },
             )
         }
         item {
-            SettingsRow(
+            SwitchRow(
                 "音量を一定にする",
                 summary = "1曲の中で、小さい所を持ち上げ、大きい所を抑えて、音量の変化を少なくします。小さい音で聞くときや、周りがうるさいときに向いています",
                 icon = Icons.Default.Compress,
-                onClick = { onChange { it.copy(stableVolume = !it.stableVolume) } },
-                trailing = {
-                    Switch(checked = settings.stableVolume, onCheckedChange = { v -> onChange { it.copy(stableVolume = v) } })
-                },
+                checked = settings.stableVolume,
+                onCheckedChange = { v -> onChange { it.copy(stableVolume = v) } },
             )
         }
         if (settings.stableVolume) {
@@ -239,7 +233,7 @@ fun SettingsScreen(
                         "強さ: ${(strength * 100).roundToInt()}%" + if ((strength * 100).roundToInt() == (VolumeLeveler.DEFAULT_AMOUNT * 100).roundToInt()) "（標準）" else "",
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Slider(
+                    ValueSlider(
                         value = strength,
                         onValueChange = { strength = (it * 10).roundToInt() / 10f },
                         onValueChangeFinished = { onChange { s -> s.copy(stableVolumeStrength = strength) } },
@@ -285,12 +279,12 @@ fun SettingsScreen(
         if (downloadSummary != null) {
             item { SettingsHeader("ダウンロード") }
             item {
-                SettingsRow(
+                SwitchRow(
                     "Wi-Fi のときだけダウンロード",
                     summary = "モバイルデータのときは、Wi-Fi につながるまで待ちます",
                     icon = Icons.Default.Wifi,
-                    onClick = { onChange { it.copy(downloadWifiOnly = !it.downloadWifiOnly) } },
-                    trailing = { Switch(checked = settings.downloadWifiOnly, onCheckedChange = { v -> onChange { it.copy(downloadWifiOnly = v) } }) },
+                    checked = settings.downloadWifiOnly,
+                    onCheckedChange = { v -> onChange { it.copy(downloadWifiOnly = v) } },
                 )
             }
             item {
@@ -329,12 +323,12 @@ fun SettingsScreen(
 
         item { SettingsHeader("再生画面") }
         item {
-            SettingsRow(
+            SwitchRow(
                 "巻き戻し・早送りボタン",
                 summary = "再生画面の前の曲・次の曲ボタンの外側に表示します",
                 icon = Icons.Default.FastForward,
-                onClick = { onChange { it.copy(seekButtons = !it.seekButtons) } },
-                trailing = { Switch(checked = settings.seekButtons, onCheckedChange = { v -> onChange { it.copy(seekButtons = v) } }) },
+                checked = settings.seekButtons,
+                onCheckedChange = { v -> onChange { it.copy(seekButtons = v) } },
             )
         }
         if (settings.seekButtons) {
@@ -353,60 +347,43 @@ fun SettingsScreen(
     }
 
     picking?.let { target ->
-        AlertDialog(
-            onDismissRequest = { picking = null },
-            title = { Text("${target.label}の音質") },
-            text = {
-                Column {
-                    StreamQuality.entries.forEach { q ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onChange { target.set(it, q) }; picking = null }.padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = target.get(settings) == q, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(q.label, style = MaterialTheme.typography.bodyLarge)
-                                Text(q.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { picking = null }) { Text("閉じる") } },
+        ChoiceDialog(
+            title = "${target.label}の音質",
+            options = StreamQuality.entries,
+            selected = target.get(settings),
+            label = { it.label },
+            description = { it.description },
+            onSelect = { q -> onChange { target.set(it, q) } },
+            onDismiss = { picking = null },
         )
     }
     if (confirmDeleteDownloads) {
-        AlertDialog(
-            onDismissRequest = { confirmDeleteDownloads = false },
-            title = { Text("ダウンロードした曲をすべて削除しますか？") },
-            text = { Text("$downloadSummary を削除します。ダウンロード中の曲も中止します。") },
-            confirmButton = {
-                TextButton(onClick = { confirmDeleteDownloads = false; onDeleteAllDownloads?.invoke() }) { Text("削除") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDeleteDownloads = false }) { Text("キャンセル") } },
+        ConfirmDialog(
+            title = "ダウンロードした曲をすべて削除しますか？",
+            text = "$downloadSummary を削除します。ダウンロード中の曲も中止します。",
+            confirmLabel = "削除",
+            onConfirm = { onDeleteAllDownloads?.invoke() },
+            onDismiss = { confirmDeleteDownloads = false },
         )
     }
-    pickingSeek?.let { forward -> SeekSecondsDialog(forward, settings, onChange, onDismiss = { pickingSeek = null }) }
+    pickingSeek?.let { forward ->
+        ChoiceDialog(
+            title = if (forward) "早送りする秒数" else "巻き戻す秒数",
+            options = SeekSecondsChoices,
+            selected = if (forward) settings.seekForwardSeconds else settings.seekBackSeconds,
+            label = { "${it}秒" },
+            onSelect = { sec -> onChange { if (forward) it.copy(seekForwardSeconds = sec) else it.copy(seekBackSeconds = sec) } },
+            onDismiss = { pickingSeek = null },
+        )
+    }
     if (pickingTheme) {
-        AlertDialog(
-            onDismissRequest = { pickingTheme = false },
-            title = { Text("テーマ") },
-            text = {
-                Column {
-                    ThemeMode.entries.forEach { mode ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onChange { it.copy(themeMode = mode) }; pickingTheme = false }.padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = settings.themeMode == mode, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(mode.label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { pickingTheme = false }) { Text("閉じる") } },
+        ChoiceDialog(
+            title = "テーマ",
+            options = ThemeMode.entries,
+            selected = settings.themeMode,
+            label = { it.label },
+            onSelect = { mode -> onChange { it.copy(themeMode = mode) } },
+            onDismiss = { pickingTheme = false },
         )
     }
     pickingColor?.let { target ->
@@ -486,33 +463,6 @@ private fun ColorPickerDialog(
     )
 }
 
-@Composable
-private fun SeekSecondsDialog(forward: Boolean, settings: Settings, onChange: ((Settings) -> Settings) -> Unit, onDismiss: () -> Unit) {
-    val current = if (forward) settings.seekForwardSeconds else settings.seekBackSeconds
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (forward) "早送りする秒数" else "巻き戻す秒数") },
-        text = {
-            Column {
-                SeekSecondsChoices.forEach { sec ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            onChange { if (forward) it.copy(seekForwardSeconds = sec) else it.copy(seekBackSeconds = sec) }
-                            onDismiss()
-                        }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = current == sec, onClick = null)
-                        Spacer(Modifier.width(12.dp))
-                        Text("${sec}秒", style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
-    )
-}
-
 private enum class QualityTarget(val label: String, val icon: ImageVector, val note: String? = null) {
     Wifi("Wi-Fi", Icons.Default.Wifi),
     Mobile("モバイルデータ", Icons.Default.SignalCellularAlt),
@@ -537,6 +487,8 @@ private enum class QualityTarget(val label: String, val icon: ImageVector, val n
 fun EqualizerScreen(
     settings: Settings,
     onChange: ((Settings) -> Settings) -> Unit,
+    /** 保存せずに変える（スライダーを動かしているあいだ）。指を離したら [onChange] で保存する。 */
+    onPreview: ((Settings) -> Settings) -> Unit,
     info: EqualizerInfo?,
     contentPadding: PaddingValues,
 ) {
@@ -551,20 +503,25 @@ fun EqualizerScreen(
                 )
             }
         } else {
-            equalizerItems(settings, onChange, info)
+            equalizerItems(settings, onChange, onPreview, info)
         }
-        balanceItems(settings, onChange)
+        balanceItems(settings, onChange, onPreview)
     }
 }
 
-private fun LazyListScope.balanceItems(settings: Settings, onChange: ((Settings) -> Settings) -> Unit) {
+private fun LazyListScope.balanceItems(
+    settings: Settings,
+    onChange: ((Settings) -> Settings) -> Unit,
+    onPreview: ((Settings) -> Settings) -> Unit,
+) {
     item { SettingsHeader("バランス") }
     item {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("左", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(24.dp))
-            Slider(
+            ValueSlider(
                 value = settings.balance,
-                onValueChange = { v -> onChange { it.copy(balance = (v * 20).roundToInt() / 20f) } },
+                onValueChange = { v -> onPreview { it.copy(balance = (v * 20).roundToInt() / 20f) } },
+                onValueChangeFinished = { onChange { it } },
                 valueRange = -1f..1f,
                 modifier = Modifier.weight(1f),
             )
@@ -595,69 +552,75 @@ fun balanceLabel(balance: Float): String {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-private fun LazyListScope.equalizerItems(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, info: EqualizerInfo) {
+private fun LazyListScope.equalizerItems(
+    settings: Settings,
+    onChange: ((Settings) -> Settings) -> Unit,
+    onPreview: ((Settings) -> Settings) -> Unit,
+    info: EqualizerInfo,
+) {
     val bands = info.bandFrequencies.size
     val levels = settings.equalizerLevels.takeIf { it.size == bands } ?: List(bands) { 0 }
     val enabled = settings.equalizerEnabled
-        item {
-            SettingsRow(
-                "イコライザーを使う",
-                onClick = { onChange { it.copy(equalizerEnabled = !it.equalizerEnabled) } },
-                trailing = { Switch(checked = enabled, onCheckedChange = { v -> onChange { it.copy(equalizerEnabled = v) } }) },
+    item {
+        SwitchRow(
+            "イコライザーを使う",
+            checked = enabled,
+            onCheckedChange = { v -> onChange { it.copy(equalizerEnabled = v) } },
+        )
+    }
+    item { SettingsHeader("プリセット") }
+    item {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            info.presetNames.forEachIndexed { i, name ->
+                FilterChip(
+                    selected = settings.equalizerPreset == i,
+                    enabled = enabled,
+                    onClick = { onChange { it.copy(equalizerPreset = i, equalizerLevels = info.presetLevels(i)) } },
+                    label = { Text(name) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                )
+            }
+        }
+    }
+    item { SettingsHeader("調整") }
+    itemsIndexed(info.bandFrequencies) { i, hz ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(formatHz(hz), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(64.dp))
+            ValueSlider(
+                value = levels[i].toFloat(),
+                onValueChange = { v ->
+                    onPreview { s ->
+                        val current = s.equalizerLevels.takeIf { it.size == bands } ?: List(bands) { 0 }
+                        s.copy(equalizerLevels = current.toMutableList().also { it[i] = v.roundToInt() }, equalizerPreset = -1)
+                    }
+                },
+                onValueChangeFinished = { onChange { it } },
+                valueRange = info.levelRange.first.toFloat()..info.levelRange.last.toFloat(),
+                enabled = enabled,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                formatDb(levels[i]),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(56.dp),
             )
         }
-        item { SettingsHeader("プリセット") }
-        item {
-            FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                info.presetNames.forEachIndexed { i, name ->
-                    FilterChip(
-                        selected = settings.equalizerPreset == i,
-                        enabled = enabled,
-                        onClick = { onChange { it.copy(equalizerPreset = i, equalizerLevels = info.presetLevels(i)) } },
-                        label = { Text(name) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                    )
-                }
-            }
-        }
-        item { SettingsHeader("調整") }
-        itemsIndexed(info.bandFrequencies) { i, hz ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(formatHz(hz), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(64.dp))
-                Slider(
-                    value = levels[i].toFloat(),
-                    onValueChange = { v ->
-                        onChange { s ->
-                            val current = s.equalizerLevels.takeIf { it.size == bands } ?: List(bands) { 0 }
-                            s.copy(equalizerLevels = current.toMutableList().also { it[i] = v.roundToInt() }, equalizerPreset = -1)
-                        }
-                    },
-                    valueRange = info.levelRange.first.toFloat()..info.levelRange.last.toFloat(),
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    formatDb(levels[i]),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.width(56.dp),
-                )
-            }
-        }
-        item {
-            OutlinedButton(
-                onClick = { onChange { it.copy(equalizerLevels = List(bands) { 0 }, equalizerPreset = -1) } },
-                enabled = enabled,
-                modifier = Modifier.padding(16.dp),
-            ) { Text("フラットに戻す") }
-        }
+    }
+    item {
+        OutlinedButton(
+            onClick = { onChange { it.copy(equalizerLevels = List(bands) { 0 }, equalizerPreset = -1) } },
+            enabled = enabled,
+            modifier = Modifier.padding(16.dp),
+        ) { Text("フラットに戻す") }
+    }
 }
 
 private fun formatHz(hz: Int): String = if (hz >= 1000) {
@@ -665,15 +628,7 @@ private fun formatHz(hz: Int): String = if (hz >= 1000) {
     if (k == k.toInt().toDouble()) "${k.toInt()}kHz" else "${(k * 10).roundToInt() / 10.0}kHz"
 } else "${hz}Hz"
 
-private fun formatDb(millibels: Int): String {
-    val db = millibels / 100.0
-    val rounded = (abs(db) * 10).roundToInt() / 10.0
-    return when {
-        millibels > 0 -> "+${rounded}dB"
-        millibels < 0 -> "-${rounded}dB"
-        else -> "0dB"
-    }
-}
+private fun formatDb(millibels: Int): String = signedDb(millibels / 100.0, compact = true)
 
 @Composable
 fun SettingsHeader(text: String) {
@@ -682,6 +637,24 @@ fun SettingsHeader(text: String) {
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp),
+    )
+}
+
+/** スイッチの付いた設定の行。行のどこを押しても切り替わる。 */
+@Composable
+fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    summary: String? = null,
+    icon: ImageVector? = null,
+) {
+    SettingsRow(
+        title,
+        summary = summary,
+        icon = icon,
+        onClick = { onCheckedChange(!checked) },
+        trailing = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
     )
 }
 

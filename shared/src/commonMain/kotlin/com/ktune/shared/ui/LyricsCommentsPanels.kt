@@ -1,5 +1,6 @@
 package com.ktune.shared.ui
 
+import com.ktune.shared.util.runCatchingCancellable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +41,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ktune.shared.lyrics.Lyrics
@@ -48,13 +51,6 @@ import com.ktune.shared.model.Comment
 import com.ktune.shared.model.CommentPage
 import com.ktune.shared.model.Song
 import kotlinx.coroutines.launch
-
-/** 歌詞の読み込み状態。 */
-private sealed interface LyricsState {
-    data object Loading : LyricsState
-    data class Ready(val lyrics: Lyrics?) : LyricsState
-    data class Failed(val message: String) : LyricsState
-}
 
 /**
  * 「歌詞」：同期歌詞なら再生中の行を強調して自動でスクロールし、行を押すとそこへ移動する。
@@ -66,20 +62,13 @@ internal fun LyricsPanel(
     onSeek: (Long) -> Unit,
     load: suspend (Song) -> Lyrics?,
 ) {
-    var state by remember(song.videoId) { mutableStateOf<LyricsState>(LyricsState.Loading) }
-    var attempt by remember(song.videoId) { mutableStateOf(0) }
-    LaunchedEffect(song.videoId, attempt) {
-        state = LyricsState.Loading
-        state = runCatching { LyricsState.Ready(load(song)) }
-            .getOrElse { LyricsState.Failed(it.message ?: "読み込めませんでした") }
-    }
-
-    when (val s = state) {
-        LyricsState.Loading -> CircularProgressIndicator()
-        is LyricsState.Failed -> CenterMessage("歌詞を読み込めませんでした") { attempt++ }
-        is LyricsState.Ready -> {
-            val lyrics = s.lyrics
-            if (lyrics == null || lyrics.lines.all { it.text.isBlank() }) {
+    val (state, retry) = rememberLoad(song.videoId) { load(song) }
+    when (state) {
+        Load.Loading -> CircularProgressIndicator()
+        is Load.Failed -> CenterMessage("歌詞を読み込めませんでした", retry)
+        is Load.Ready -> {
+            val lyrics = state.value
+            if (lyrics == null || lyrics.isBlank) {
                 CenterMessage("この曲の歌詞は見つかりませんでした")
             } else {
                 LyricsList(lyrics, positionMs, onSeek)
@@ -143,12 +132,12 @@ private fun LyricsList(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit)
         }
         item {
             Spacer(Modifier.height(16.dp))
-            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            val uriHandler = LocalUriHandler.current
             val url = lyrics.sourceUrl
             Text(
                 "歌詞の提供: ${lyrics.source}" + if (!lyrics.synced) "（再生位置には合わせられません）" else "",
                 style = MaterialTheme.typography.labelSmall.let {
-                    if (url != null) it.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline) else it
+                    if (url != null) it.copy(textDecoration = TextDecoration.Underline) else it
                 },
                 color = if (url != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = if (url != null) Modifier.clickable { runCatching { uriHandler.openUri(url) } } else Modifier,
@@ -178,7 +167,7 @@ internal fun CommentsPanel(
     LaunchedEffect(videoId, attempt) {
         loading = true
         error = null
-        runCatching { load(videoId) }
+        runCatchingCancellable { load(videoId) }
             .onSuccess { page ->
                 comments.clear()
                 comments += page.comments
@@ -194,7 +183,7 @@ internal fun CommentsPanel(
         if (loading) return
         loading = true
         scope.launch {
-            runCatching { loadMore(token) }
+            runCatchingCancellable { loadMore(token) }
                 .onSuccess { page ->
                     val known = comments.map { it.id }.toSet()
                     comments += page.comments.filter { it.id !in known }
