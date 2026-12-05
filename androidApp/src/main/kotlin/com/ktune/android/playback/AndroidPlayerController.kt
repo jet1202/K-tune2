@@ -10,6 +10,7 @@ import com.ktune.shared.model.Song
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.player.PlayerState
+import com.ktune.shared.player.duplicateIndices
 import com.ktune.shared.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -155,6 +156,12 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
         val rest = (1 until count).map { getMediaItemAt(it) }.shuffled()
         removeMediaItems(1, count)
         addMediaItems(rest)
+    }
+
+    override fun removeDuplicates() = withController {
+        val ids = (0 until mediaItemCount).map { getMediaItemAt(it).mediaId }
+        // 後ろから消すと、まだ消していない位置がずれない
+        duplicateIndices(ids, currentMediaItemIndex).asReversed().forEach(::removeMediaItem)
     }
 
     override fun setRepeatOne(enabled: Boolean) = withController { applyRepeatMode(this, enabled) }

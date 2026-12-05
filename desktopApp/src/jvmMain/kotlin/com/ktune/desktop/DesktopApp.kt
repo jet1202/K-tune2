@@ -1,5 +1,6 @@
 package com.ktune.desktop
 
+import com.ktune.desktop.discord.DiscordPresence
 import com.ktune.desktop.download.DesktopDownloads
 import com.ktune.desktop.playback.DesktopPlayerController
 import com.ktune.desktop.smb.SmbShares
@@ -15,7 +16,14 @@ import com.ktune.shared.storage.LocalPlaylistStore
 import com.ktune.shared.storage.PinStore
 import com.ktune.shared.youtube.YouTubeMusic
 import com.ktune.shared.youtube.streamSources
+import kotlinx.coroutines.flow.map
 import java.io.File
+
+/**
+ * Discord Developer Portal で作ったアプリの ID（Application ID）。
+ * Discord のプロフィールには、そのアプリの名前とアイコンで「〇〇を聴いています」と出る。
+ */
+private const val DISCORD_APPLICATION_ID = "1578699567506002021"
 
 /** PC 版のアプリ全体で1つずつ持つもの（Android 版の KtuneApplication に当たる）。 */
 class DesktopApp {
@@ -43,7 +51,13 @@ class DesktopApp {
     val smbShares = SmbShares(store("smb"), secrets)
     val player = DesktopPlayerController(youTube, settings, downloads, smbShares, store("player"))
 
+    /** Discord に再生中の曲を出す。アプリの ID が決まっていなければ使わない。 */
+    val discord: DiscordPresence? = DISCORD_APPLICATION_ID.takeIf { it.isNotBlank() }?.let { id ->
+        DiscordPresence(id, player.state, settings.state.map { it.discordPresence })
+    }
+
     fun close() {
+        discord?.close()
         player.release()
         youTube.close()
     }

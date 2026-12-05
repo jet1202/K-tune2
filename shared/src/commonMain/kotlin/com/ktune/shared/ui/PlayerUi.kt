@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.FilterNone
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Pause
@@ -82,6 +83,7 @@ import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.player.PlayerState
+import com.ktune.shared.player.duplicateIndices
 import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.settings.Settings
 import com.ktune.shared.settings.StreamQuality
@@ -499,6 +501,9 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
     }
     val currentKey = entries.getOrNull(state.currentIndex)?.key
     var confirmClear by remember { mutableStateOf(false) }
+    val duplicateCount = remember(state.queue, state.currentIndex) {
+        duplicateIndices(state.queue.map { it.videoId }, state.currentIndex).size
+    }
     if (confirmClear) {
         ConfirmDialog(
             title = "キューをすべて削除しますか？",
@@ -524,6 +529,15 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
             RepeatButton(state, controller)
             IconButton(onClick = { controller.shuffleQueue(); onMessage("キューをシャッフルしました") }) {
                 Icon(Icons.Default.Shuffle, contentDescription = "すべてシャッフル")
+            }
+            IconButton(
+                onClick = {
+                    controller.removeDuplicates()
+                    onMessage("重複している${duplicateCount}曲を削除しました")
+                },
+                enabled = duplicateCount > 0,
+            ) {
+                Icon(Icons.Default.FilterNone, contentDescription = "重複を削除")
             }
             IconButton(onClick = { confirmClear = true }, enabled = state.queue.size > 1) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = "キューをすべて削除")

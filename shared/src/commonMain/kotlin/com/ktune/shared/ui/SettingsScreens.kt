@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Source
 import androidx.compose.material.icons.filled.Wifi
@@ -161,6 +162,8 @@ fun SettingsScreen(
     contentPadding: PaddingValues,
     downloadSummary: String? = null,
     onDeleteAllDownloads: (() -> Unit)? = null,
+    discordAvailable: Boolean = false,
+    onCheckUpdate: (() -> Unit)? = null,
 ) {
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     val dark = settings.isDarkTheme()
@@ -291,6 +294,19 @@ fun SettingsScreen(
             }
         }
 
+        if (discordAvailable) {
+            item { SettingsHeader("Discord") }
+            item {
+                SwitchRow(
+                    "再生中の曲を Discord に表示",
+                    summary = "Discord のプロフィールに「〇〇を聴いています」と出します。一時停止すると消えます",
+                    icon = Icons.Default.Share,
+                    checked = settings.discordPresence,
+                    onCheckedChange = { v -> onChange { it.copy(discordPresence = v) } },
+                )
+            }
+        }
+
         item { SettingsHeader("テーマ") }
         item {
             SettingsRow("テーマ", summary = settings.themeMode.label, icon = Icons.Default.Contrast, onClick = { dialog = SettingsDialog.Theme })
@@ -336,6 +352,15 @@ fun SettingsScreen(
 
         item { SettingsHeader("情報") }
         item { SettingsRow("バージョン", summary = appVersion) }
+        item {
+            SwitchRow(
+                "新しいバージョンを通知",
+                summary = "起動したときに GitHub を見て、新しいバージョンがあれば知らせます",
+                checked = settings.checkUpdates,
+                onCheckedChange = { v -> onChange { it.copy(checkUpdates = v) } },
+            )
+        }
+        if (onCheckUpdate != null) item { SettingsRow("今すぐ確認", summary = "新しいバージョンがあるか調べます", onClick = onCheckUpdate) }
         item { SettingsRow("ソースコード", summary = AppInfo.SOURCE_URL.removePrefix("https://") + "（GPL-3.0）") }
         item { SettingsRow("オープンソースライセンス", summary = "使っているライブラリとそのライセンス", onClick = onOpenLicenses) }
     }

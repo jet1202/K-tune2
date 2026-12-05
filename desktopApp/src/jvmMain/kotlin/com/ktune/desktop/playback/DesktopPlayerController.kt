@@ -12,6 +12,7 @@ import com.ktune.shared.player.Normalization
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.player.PlayerState
+import com.ktune.shared.player.duplicateIndices
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.storage.KeyValueStore
 import com.ktune.shared.util.runCatchingCancellable
@@ -189,6 +190,14 @@ class DesktopPlayerController(
         val current = queue[index]
         queue = listOf(current) + queue.filterIndexed { i, _ -> i != index }.shuffled()
         index = 0
+        changedQueue()
+    }
+
+    override fun removeDuplicates() {
+        val remove = duplicateIndices(queue.map { it.videoId }, index).toHashSet()
+        if (remove.isEmpty()) return
+        index -= remove.count { it < index }
+        queue = queue.filterIndexed { i, _ -> i !in remove }
         changedQueue()
     }
 

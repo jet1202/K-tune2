@@ -55,6 +55,9 @@ interface PlayerController {
     /** 再生中の曲を先頭にして、残りの曲順を並べ替える。 */
     fun shuffleQueue()
 
+    /** 同じ曲が何回も入っていたら、1つだけ残して消す（再生中の曲は残す）。 */
+    fun removeDuplicates()
+
     fun setRepeatOne(enabled: Boolean)
     fun setEndAction(action: EndAction)
     fun clearError()

@@ -44,6 +44,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +75,8 @@ import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.storage.LocalPlaylistStore
 import com.ktune.shared.storage.PinStore
+import com.ktune.shared.update.AppUpdate
+import com.ktune.shared.update.UpdateChecker
 import com.ktune.shared.util.LruCache
 import com.ktune.shared.util.runCatchingCancellable
 import com.ktune.shared.youtube.YouTubeMusic
@@ -122,6 +126,8 @@ class PlatformFeatures(
     val networkShares: NetworkShares? = null,
     /** この環境だけで使っているライブラリ（ライセンス画面に足す）。 */
     val extraLibraries: List<OssLibrary> = emptyList(),
+    /** Discord に再生中の曲を出せる（設定に項目を出す）。 */
+    val discordPresence: Boolean = false,
 )
 
 /**
@@ -157,6 +163,12 @@ fun KtuneApp(
         var tab by remember { mutableStateOf(Tab.Home) }
         val stack = remember { mutableStateListOf<Route>() }
         var nowPlayingOpen by remember { mutableStateOf(false) }
+        /** 再生画面を開いた回数。開くたびに画面を作り直す（下にスワイプして閉じた位置が残らないように）。 */
+        var nowPlayingOpenCount by remember { mutableIntStateOf(0) }
+        fun openNowPlaying() {
+            nowPlayingOpenCount++
+            nowPlayingOpen = true
+        }
         var infoSong by remember { mutableStateOf<Song?>(null) }
 
         val (home, retryHome) = rememberLoad(session) { youTube.home() }
@@ -183,6 +195,28 @@ fun KtuneApp(
 
         fun toast(message: String) {
             scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(message) }
+        }
+
+        // 新しいバージョンのお知らせ。起動したときに1回だけ調べる
+        var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
+        LaunchedEffect(Unit) {
+            if (!settings.state.value.checkUpdates) return@LaunchedEffect
+            val update = runCatchingCancellable { UpdateChecker.check(platform.appVersion) }.getOrNull()
+            if (update != null && update.tag != settings.state.value.skippedUpdate) availableUpdate = update
+        }
+        fun checkUpdateNow() {
+            if (UpdateChecker.parseVersion(platform.appVersion) == null) {
+                toast("開発版では確認できません")
+                return
+            }
+            scope.launch {
+                val result = runCatchingCancellable { UpdateChecker.check(platform.appVersion) }
+                when {
+                    result.isFailure -> toast("確認できませんでした")
+                    result.getOrNull() == null -> toast("最新のバージョンです")
+                    else -> availableUpdate = result.getOrNull()
+                }
+            }
         }
 
         fun switchAccount(id: String) {
@@ -339,7 +373,7 @@ fun KtuneApp(
                     bottomBar = {
                         Column {
                             playerState.error?.let { ErrorBanner(it, onDismiss = player::clearError) }
-                            MiniPlayer(playerState, player, onExpand = { nowPlayingOpen = true })
+                            MiniPlayer(playerState, player, onExpand = ::openNowPlaying)
                             BottomBar(tab) { tab = it; stack.clear() }
                         }
                     },
@@ -398,6 +432,8 @@ fun KtuneApp(
                                 settings = appSettings,
                                 onChange = settings::update,
                                 equalizerAvailable = platform.equalizer != null,
+                                discordAvailable = platform.discordPresence,
+                                onCheckUpdate = ::checkUpdateNow,
                                 onOpenEqualizer = { stack += Route.Equalizer },
                                 onOpenLyricsSources = { stack += Route.LyricsSources },
                                 onOpenSongSources = { stack += Route.SongSources },
@@ -497,23 +533,37 @@ fun KtuneApp(
                     enter = slideInVertically { it },
                     exit = slideOutVertically { it },
                 ) {
-                    NowPlayingScreen(
-                        state = playerState,
-                        controller = player,
-                        onCollapse = { nowPlayingOpen = false },
-                        onOutputDevice = platform.openOutputSwitcher,
-                        onMessage = ::toast,
-                        settings = appSettings,
-                        details = platform.playbackDetails,
-                        equalizer = platform.equalizer,
-                        loadLyrics = youTube::lyrics,
-                        // 共有フォルダの曲にはコメントがない
-                        loadComments = { id -> if (SmbSongs.isSmb(id)) CommentPage(emptyList(), null) else youTube.comments(id) },
-                        loadMoreComments = youTube::moreComments,
-                    )
+                    // 閉じるアニメーションの途中で開き直すと、前の画面（下にずらしたまま）が使われてしまうので作り直す
+                    key(nowPlayingOpenCount) {
+                        NowPlayingScreen(
+                            state = playerState,
+                            controller = player,
+                            onCollapse = { nowPlayingOpen = false },
+                            onOutputDevice = platform.openOutputSwitcher,
+                            onMessage = ::toast,
+                            settings = appSettings,
+                            details = platform.playbackDetails,
+                            equalizer = platform.equalizer,
+                            loadLyrics = youTube::lyrics,
+                            // 共有フォルダの曲にはコメントがない
+                            loadComments = { id -> if (SmbSongs.isSmb(id)) CommentPage(emptyList(), null) else youTube.comments(id) },
+                            loadMoreComments = youTube::moreComments,
+                        )
+                    }
                 }
 
                 infoSong?.let { SongInfoDialog(it, onDismiss = { infoSong = null }) }
+                availableUpdate?.let { update ->
+                    UpdateDialog(
+                        update = update,
+                        currentVersion = platform.appVersion,
+                        onDismiss = { availableUpdate = null },
+                        onSkip = {
+                            settings.update { it.copy(skippedUpdate = update.tag) }
+                            availableUpdate = null
+                        },
+                    )
+                }
                 PlaylistDialogs(
                     state = playlistDialogs,
                     store = playlistStore,

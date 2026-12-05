@@ -24,6 +24,9 @@ kotlin {
     jvm()
 
     sourceSets {
+        jvmTest.dependencies {
+            implementation(kotlin("test"))
+        }
         jvmMain.dependencies {
             implementation(project(":shared"))
             implementation(libs.kotlinx.coroutines.swing)
@@ -63,7 +66,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "K-tune2"
-            packageVersion = "0.10.1"
+            packageVersion = "0.11.0"
             description = "YouTube Music client"
             vendor = "K-tune2"
             licenseFile.set(rootProject.file("LICENSE"))

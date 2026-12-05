@@ -15,7 +15,7 @@ Kotlin Multiplatform + Compose Multiplatform で作っていて、画面と機�
 - ライブラリのプレイリスト一覧、プレイリストのピン止め
 - プレイリスト・アルバムの再生／シャッフル再生、曲を選ぶとそこから最後までを再生
 - 曲・プレイリストの「次に再生」「再生キューに追加」、曲の情報
-- 再生キューの並べ替え・削除・シャッフル・全削除、1曲リピート
+- 再生キューの並べ替え・削除・シャッフル・全削除・重複している曲の削除、1曲リピート
 - キューの最後まで再生したら「停止」「キューを繰り返す」「似た曲を続けて再生」を選べる
 - 再生デバイス（スピーカー・Bluetooth など）の切り替え
 - 音質の設定（Wi-Fi・モバイルデータで別々に「高音質／自動／低音質」）
@@ -34,6 +34,7 @@ Kotlin Multiplatform + Compose Multiplatform で作っていて、画面と機�
 - アプリ内のプレイリスト（作成・名前の変更・削除、曲の追加・並べ替え・削除）。曲やプレイリストのメニューの「プレイリストに追加」から追加でき、ライブラリの「ローカル」タブに並ぶ
 - バックグラウンド再生、通知・ロック画面からの操作（Media3）
 - 設定の「オープンソースライセンス」で、使っているライブラリとそのライセンスを表示
+- 新しいバージョンのお知らせ（起動したときに GitHub のリリースを確認。「この版は通知しない」も選べる。設定でオフにできる）
 
 ### PC版
 
@@ -44,6 +45,7 @@ Kotlin Multiplatform + Compose Multiplatform で作っていて、画面と機�
 - 再生デバイスは、PC の音声出力の一覧から選ぶ
 - 窓を閉じても再生中ならタスクトレイに残って再生を続ける。トレイのメニューから再生・一時停止・曲送り
 - キーボードのメディアキー（再生・一時停止、次の曲、前の曲）で操作できる（Windows・Linux。Mac は対象外）
+- Discord Rich Presence：再生中の曲を Discord のプロフィールに「〇〇を聴いています」と出す（曲名・アーティスト・ジャケット・残り時間、YouTube Music で開くボタンと GitHub のページを開くボタン）。一時停止すると消える。設定でオフにできる
 - ログイン情報と共有フォルダのパスワードは暗号化して保存（Windows は鍵を DPAPI で保護）
 - 「Wi-Fi のときだけダウンロード」は PC では関係なく、いつもダウンロードする。音質は Wi-Fi の設定を使う
 - データの保存先：Windows は `%APPDATA%\K-tune2`、Mac は `~/Library/Application Support/K-tune2`、Linux は `~/.local/share/k-tune2`
@@ -54,7 +56,7 @@ Kotlin Multiplatform + Compose Multiplatform で作っていて、画面と機�
 |---|---|
 | `shared` | Android・PC共通。YouTube Music との通信、全画面のUI（Compose Multiplatform） |
 | `androidApp` | Android専用。再生サービス（Media3 / ExoPlayer）、ログイン画面、ログイン情報の保存 |
-| `desktopApp` | PC専用。再生エンジン（FFmpeg + Java Sound）、ログイン用ブラウザ（KCEF）、保存・暗号化、トレイ、メディアキー |
+| `desktopApp` | PC専用。再生エンジン（FFmpeg + Java Sound）、ログイン用ブラウザ（KCEF）、保存・暗号化、トレイ、メディアキー、Discord Rich Presence |
 
 主なライブラリ：
 

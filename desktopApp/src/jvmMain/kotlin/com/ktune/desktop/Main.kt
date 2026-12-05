@@ -87,6 +87,7 @@ private fun ApplicationScope.KtuneDesktop(app: DesktopApp, windowStore: FileKeyV
             downloads = app.downloads,
             networkShares = app.smbShares,
             extraLibraries = DESKTOP_LIBRARIES,
+            discordPresence = app.discord != null,
         )
     }
 
