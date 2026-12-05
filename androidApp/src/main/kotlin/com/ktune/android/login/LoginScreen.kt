@@ -32,27 +32,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import com.ktune.shared.model.AuthSession
+import com.ktune.shared.session.WebLogin
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-
-private const val LOGIN_URL =
-    "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
-private const val MUSIC_ORIGIN = "https://music.youtube.com"
-
-/** ページ内の yt.config_ から、ログインに必要な値を取り出すスクリプト。 */
-private const val READ_CONFIG_JS = """
-(function() {
-  var c = window.yt && window.yt.config_;
-  if (!c) return null;
-  return JSON.stringify({
-    visitorData: c.VISITOR_DATA || null,
-    dataSyncId: c.DATASYNC_ID || null,
-    authUser: c.SESSION_INDEX != null ? String(c.SESSION_INDEX) : null
-  });
-})();
-"""
 
 /**
  * Googleのログインページを WebView で表示し、YouTube Music に戻ってきたら
@@ -71,27 +54,20 @@ fun LoginScreen(onLoggedIn: (AuthSession) -> Unit, onCancel: () -> Unit) {
 
     fun tryExtract(view: WebView) {
         if (finished) return
-        val cookie = CookieManager.getInstance().getCookie(MUSIC_ORIGIN)
-        if (cookie.isNullOrBlank() || !cookie.contains("SAPISID")) {
+        val cookie = CookieManager.getInstance().getCookie(WebLogin.MUSIC_ORIGIN)
+        if (cookie == null || !WebLogin.isLoggedInCookie(cookie)) {
             message = "まだログインが完了していません"
             return
         }
-        view.evaluateJavascript(READ_CONFIG_JS) { raw ->
+        view.evaluateJavascript(WebLogin.READ_CONFIG_JS) { raw ->
             if (finished) return@evaluateJavascript
-            val config = parseConfig(raw)
-            if (config?.get("visitorData")?.str() == null) {
+            val session = WebLogin.session(cookie, unwrapJsResult(raw))
+            if (session == null) {
                 message = "ログイン情報を読み取れませんでした。ページの読み込み後に「完了」を押してください"
                 return@evaluateJavascript
             }
             finished = true
-            onLoggedIn(
-                AuthSession(
-                    cookie = cookie,
-                    visitorData = config["visitorData"]?.str(),
-                    dataSyncId = config["dataSyncId"]?.str()?.let(::sanitizeDataSyncId),
-                    authUser = config["authUser"]?.str(),
-                ),
-            )
+            onLoggedIn(session)
         }
     }
 
@@ -141,11 +117,11 @@ fun LoginScreen(onLoggedIn: (AuthSession) -> Unit, onCancel: () -> Unit) {
 
                                 override fun onPageFinished(view: WebView, url: String?) {
                                     loading = false
-                                    onMusicPage = url?.toUri()?.host == "music.youtube.com"
+                                    onMusicPage = url?.toUri()?.host == WebLogin.MUSIC_HOST
                                     if (onMusicPage) tryExtract(view)
                                 }
                             }
-                            loadUrl(LOGIN_URL)
+                            loadUrl(WebLogin.LOGIN_URL)
                             webView = this
                         }
                     },
@@ -155,18 +131,8 @@ fun LoginScreen(onLoggedIn: (AuthSession) -> Unit, onCancel: () -> Unit) {
     }
 }
 
-private fun parseConfig(raw: String?): JsonObject? {
+/** evaluateJavascript の結果は「JSON の文字列をさらに JSON にしたもの」なので、中の文字列を取り出す。 */
+private fun unwrapJsResult(raw: String?): String? {
     if (raw.isNullOrBlank() || raw == "null") return null
-    return runCatching {
-        // evaluateJavascript の結果は「JSON文字列をさらにJSONにしたもの」なので2回読む
-        val inner = (Json.parseToJsonElement(raw) as JsonPrimitive).content
-        Json.parseToJsonElement(inner) as JsonObject
-    }.getOrNull()
+    return (runCatching { Json.parseToJsonElement(raw) }.getOrNull() as? JsonPrimitive)?.contentOrNull
 }
-
-private fun kotlinx.serialization.json.JsonElement.str(): String? =
-    (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() && it != "null" }
-
-/** DATASYNC_ID は「チャンネルID||アカウントID」の形なので、使う部分だけ取り出す。 */
-private fun sanitizeDataSyncId(value: String): String =
-    if ("||" in value) value.substringBefore("||").ifBlank { value.substringAfter("||") } else value

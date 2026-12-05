@@ -120,6 +120,8 @@ class PlatformFeatures(
     val downloads: Downloads? = null,
     /** 共有フォルダ（SMB）への接続。対応していない環境では null。 */
     val networkShares: NetworkShares? = null,
+    /** この環境だけで使っているライブラリ（ライセンス画面に足す）。 */
+    val extraLibraries: List<OssLibrary> = emptyList(),
 )
 
 /**
@@ -420,7 +422,7 @@ fun KtuneApp(
                                     )
                                 }
                             }
-                            Route.Licenses -> LicensesScreen(contentPadding = listPadding)
+                            Route.Licenses -> LicensesScreen(contentPadding = listPadding, extraLibraries = platform.extraLibraries)
                             Route.LyricsSources -> LyricsSourcesScreen(
                                 settings = appSettings,
                                 onChange = settings::update,

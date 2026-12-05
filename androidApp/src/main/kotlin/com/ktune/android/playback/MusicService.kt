@@ -28,6 +28,7 @@ import com.ktune.android.MainActivity
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.network.SmbSongs
 import com.ktune.shared.player.EndAction
+import com.ktune.shared.player.Normalization
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.util.runCatchingCancellable
