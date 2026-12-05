@@ -1,23 +1,23 @@
 package com.ktune.desktop.login
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,242 +25,142 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.awt.SwingPanel
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.ktune.desktop.storage.AppDirs
 import com.ktune.shared.model.AuthSession
 import com.ktune.shared.session.WebLogin
-import dev.datlag.kcef.KCEF
-import dev.datlag.kcef.KCEFBrowser
-import dev.datlag.kcef.KCEFClient
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import org.cef.browser.CefBrowser
-import org.cef.browser.CefRendering
-import org.cef.callback.CefCookieVisitor
-import org.cef.handler.CefDisplayHandlerAdapter
-import org.cef.handler.CefLoadHandlerAdapter
-import org.cef.misc.BoolRef
-import org.cef.network.CefCookie
-import org.cef.network.CefCookieManager
+import java.awt.Desktop
 import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
 
 /**
- * アプリ内のブラウザ（Chromium。KCEF を使う）。初めて使うときに、Chromium をダウンロードして準備する。
- */
-object EmbeddedBrowser {
-    sealed interface State {
-        data object NotStarted : State
-        /** ダウンロード中。[percent] は 0〜100（分からなければ null）。 */
-        data class Downloading(val percent: Float?) : State
-        data object Preparing : State
-        data object Ready : State
-        data class Failed(val message: String) : State
-        /** 準備はできたが、アプリを起動し直す必要がある。 */
-        data object RestartRequired : State
-    }
-
-    private val _state = MutableStateFlow<State>(State.NotStarted)
-    val state: StateFlow<State> = _state.asStateFlow()
-
-    /** 準備を始める（済んでいれば何もしない）。 */
-    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
-    fun start() {
-        val now = _state.value
-        if (now != State.NotStarted && now !is State.Failed) return
-        _state.value = State.Preparing
-        GlobalScope.launch(Dispatchers.IO) {
-            try {
-                KCEF.init(
-                    builder = {
-                        installDir(AppDirs.dir("kcef-bundle"))
-                        progress {
-                            onDownloading { percent -> _state.value = State.Downloading(percent.takeIf { it >= 0 }) }
-                            onExtracting { _state.value = State.Preparing }
-                            onInstall { _state.value = State.Preparing }
-                            onInitializing { _state.value = State.Preparing }
-                            onInitialized { _state.value = State.Ready }
-                        }
-                        settings {
-                            cachePath = AppDirs.dir("kcef-cache").absolutePath
-                        }
-                    },
-                    onError = { e -> _state.value = State.Failed(e?.message ?: "ブラウザを準備できませんでした") },
-                    onRestartRequired = { _state.value = State.RestartRequired },
-                )
-            } catch (e: Throwable) {
-                _state.value = State.Failed(e.message ?: e.javaClass.simpleName)
-            }
-        }
-    }
-
-    fun shutdown() {
-        if (_state.value == State.Ready) runCatching { KCEF.disposeBlocking() }
-    }
-}
-
-/**
- * Google のログインページをアプリ内のブラウザで表示し、YouTube Music に戻ってきたら
- * Cookie などを取り出して [onLoggedIn] に渡す（Android 版の LoginScreen と同じ流れ）。
+ * PC 版のログイン。普段使いのブラウザで YouTube Music を開いてログインしてもらい、
+ * 開発者ツールからコピーした Cookie を貼り付けてもらう。残りの値はアプリが YouTube Music のページから読む。
+ * パスワードはブラウザで Google のページに直接入力され、アプリは受け取らない。
  */
 @Composable
 fun LoginContent(onLoggedIn: (AuthSession) -> Unit, onCancel: () -> Unit) {
-    val state by EmbeddedBrowser.state.collectAsState()
-    LaunchedEffect(Unit) { EmbeddedBrowser.start() }
+    val scope = rememberCoroutineScope()
+    var cookie by remember { mutableStateOf("") }
+    var working by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    fun submit() {
+        if (working) return
+        working = true
+        message = null
+        scope.launch {
+            val result = CookieLogin.session(cookie)
+            working = false
+            result.onSuccess(onLoggedIn).onFailure { message = it.message }
+        }
+    }
+
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        when (val s = state) {
-            EmbeddedBrowser.State.Ready -> LoginBrowser(onLoggedIn, onCancel)
-            else -> Column(
-                Modifier.fillMaxSize().padding(32.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val (text, progress) = when (s) {
-                    is EmbeddedBrowser.State.Downloading ->
-                        "ログイン用のブラウザをダウンロードしています（初回のみ）" + (s.percent?.let { "　${it.toInt()}%" } ?: "") to s.percent?.div(100f)
-                    is EmbeddedBrowser.State.Failed -> "ログイン用のブラウザを準備できませんでした: ${s.message}" to null
-                    EmbeddedBrowser.State.RestartRequired -> "準備ができました。アプリを起動し直してから、もう一度ログインしてください" to null
-                    else -> "ログイン用のブラウザを準備しています…" to null
-                }
-                Text(text, style = MaterialTheme.typography.bodyLarge)
-                if (s !is EmbeddedBrowser.State.Failed && s != EmbeddedBrowser.State.RestartRequired) {
-                    if (progress != null) {
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.padding(top = 16.dp).width(320.dp))
-                    } else {
-                        LinearProgressIndicator(Modifier.padding(top = 16.dp).width(320.dp))
-                    }
-                }
-                Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (s is EmbeddedBrowser.State.Failed) Button(onClick = EmbeddedBrowser::start) { Text("もう一度試す") }
-                    TextButton(onClick = onCancel) { Text("キャンセル") }
-                }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("YouTube Music にログイン", style = MaterialTheme.typography.titleLarge)
+            Step("1", "ブラウザで YouTube Music を開き、右上の「ログイン」からログインします（ログイン済みならそのままで大丈夫です）。")
+            OutlinedButton(onClick = { openInBrowser(WebLogin.MUSIC_ORIGIN) }, modifier = Modifier.padding(start = 28.dp)) {
+                Text("ブラウザで YouTube Music を開く")
+            }
+            Step("2", "そのページで F12 キー（Mac は ⌥⌘I）を押して開発者ツールを開き、上のタブから「ネットワーク（Network）」を選びます（見当たらなければ「≫」の中にあります）。")
+            Step("3", "ネットワークの左上の「フィルタ（Filter）」欄に browse と入力し、YouTube Music の画面で「ホーム」や「ライブラリ」を押します。一覧に「browse?...」の行が出てきます。")
+            Step("4", "その行を押し、右に出る「ヘッダー（Headers）」タブを下へスクロールします。「リクエスト ヘッダー（Request Headers）」の中の「cookie:」の値を右クリックし、「値をコピー（Copy value）」を選びます。")
+            Step("5", "コピーした値を下に貼り付けて「ログイン」を押します。")
+            Text(
+                "見つからないとき：「暫定ヘッダーを表示しています」と出たら、「キャッシュを無効化（Disable cache）」にチェックを入れてページを再読み込みしてください。" +
+                    "画像や googlevideo.com の行には cookie がありません。Firefox では「リクエストヘッダー」の「Cookie」です。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 28.dp),
+            )
+            OutlinedTextField(
+                value = cookie,
+                onValueChange = { cookie = it; message = null },
+                label = { Text("cookie の値") },
+                singleLine = true,
+                // ログイン情報なので、画面には表示しない
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Text(
+                "Cookie はログイン情報そのものです。ほかの人に見せたり、ほかのアプリに貼り付けたりしないでください。" +
+                    "K-tune2 は暗号化してこの PC の中にだけ保存します。ブラウザで YouTube からログアウトすると、アプリのログインも切れます。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                if (working) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 8.dp), strokeWidth = 2.dp)
+                TextButton(onClick = onCancel) { Text("キャンセル") }
+                Button(onClick = ::submit, enabled = cookie.isNotBlank() && !working) { Text("ログイン") }
             }
         }
     }
 }
 
 @Composable
-private fun LoginBrowser(onLoggedIn: (AuthSession) -> Unit, onCancel: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var message by remember { mutableStateOf<String?>(null) }
-    var onMusicPage by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(true) }
-    var finished by remember { mutableStateOf(false) }
-    val configResult = remember { mutableStateOf<CompletableDeferred<String?>?>(null) }
-
-    val client: KCEFClient = remember { KCEF.newClientBlocking() }
-    val browser: KCEFBrowser = remember {
-        // 前回のログイン情報が残らないように消してから始める
-        CefCookieManager.getGlobalManager()?.deleteCookies("", "")
-        client.createBrowser(WebLogin.LOGIN_URL, CefRendering.DEFAULT, false)
+private fun Step(number: String, text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(number, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
     }
+}
 
-    fun tryExtract() {
-        if (finished) return
-        scope.launch {
-            val cookie = withContext(Dispatchers.IO) { readCookies(WebLogin.MUSIC_ORIGIN) }
-            if (cookie == null || !WebLogin.isLoggedInCookie(cookie)) {
-                message = "まだログインが完了していません"
-                return@launch
-            }
-            // ページ内の値は、コンソールへの出力として受け取る
-            val deferred = CompletableDeferred<String?>()
-            configResult.value = deferred
-            browser.executeJavaScript("console.log('$CONSOLE_PREFIX' + (${WebLogin.READ_CONFIG_JS}));", browser.url, 0)
-            val config = withTimeoutOrNull(5_000) { deferred.await() }
-            val session = WebLogin.session(cookie, config)
-            if (session == null) {
-                message = "ログイン情報を読み取れませんでした。ページの読み込み後に「完了」を押してください"
-                return@launch
-            }
-            finished = true
-            onLoggedIn(session)
-        }
-    }
-
-    DisposableEffect(Unit) {
-        client.addLoadHandler(object : CefLoadHandlerAdapter() {
-            override fun onLoadingStateChange(b: CefBrowser?, isLoading: Boolean, canGoBack: Boolean, canGoForward: Boolean) {
-                scope.launch {
-                    loading = isLoading
-                    if (!isLoading) {
-                        onMusicPage = runCatching { URI(b?.url ?: "").host }.getOrNull() == WebLogin.MUSIC_HOST
-                        if (onMusicPage) tryExtract()
-                    }
-                }
-            }
-        })
-        client.addDisplayHandler(object : CefDisplayHandlerAdapter() {
-            override fun onConsoleMessage(
-                b: CefBrowser?,
-                level: org.cef.CefSettings.LogSeverity?,
-                text: String?,
-                source: String?,
-                line: Int,
-            ): Boolean {
-                if (text != null && text.startsWith(CONSOLE_PREFIX)) {
-                    configResult.value?.complete(text.removePrefix(CONSOLE_PREFIX).takeIf { it != "null" })
-                    return true
-                }
-                return false
-            }
-        })
-        onDispose {
-            runCatching { browser.dispose() }
-            runCatching { client.dispose() }
-        }
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("YouTube Music にログイン", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (onMusicPage) TextButton(onClick = ::tryExtract) { Text("完了") }
-            TextButton(onClick = onCancel) { Text("キャンセル") }
-        }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        message?.let {
-            Text(
-                it,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        Box(Modifier.fillMaxSize()) {
-            SwingPanel(modifier = Modifier.fillMaxSize(), factory = { browser.uiComponent })
+/** 普段使いのブラウザで開く。 */
+private fun openInBrowser(url: String) {
+    runCatching {
+        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+            Desktop.getDesktop().browse(URI(url))
+        } else {
+            // Linux で Desktop が使えないときの代わり
+            ProcessBuilder("xdg-open", url).start()
         }
     }
 }
 
-private const val CONSOLE_PREFIX = "KTUNE_LOGIN_CONFIG:"
+/** 貼り付けられた Cookie から、ログイン情報を作る。 */
+internal object CookieLogin {
+    private val client: HttpClient = HttpClient.newBuilder()
+        .followRedirects(HttpClient.Redirect.NORMAL)
+        .connectTimeout(Duration.ofSeconds(15))
+        .build()
 
-/** [url] で送られる Cookie を「名前=値; …」の形で返す（HttpOnly のものも含む）。 */
-private suspend fun readCookies(url: String): String? {
-    val manager = CefCookieManager.getGlobalManager() ?: return null
-    val done = CompletableDeferred<List<CefCookie>>()
-    val collected = mutableListOf<CefCookie>()
-    val started = manager.visitUrlCookies(url, true, object : CefCookieVisitor {
-        override fun visit(cookie: CefCookie, count: Int, total: Int, delete: BoolRef): Boolean {
-            synchronized(collected) {
-                collected += cookie
-                if (count >= total - 1) done.complete(collected.toList())
-            }
-            return true
+    /** ページに ytcfg が入るように、パソコンのブラウザとして読む。 */
+    private const val BROWSER_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    suspend fun session(pasted: String): Result<AuthSession> = withContext(Dispatchers.IO) {
+        val cookie = WebLogin.normalizeCookie(pasted)
+        if (!WebLogin.isLoggedInCookie(cookie)) {
+            return@withContext Result.failure(IllegalArgumentException("ログイン済みの Cookie ではないようです。cookie の値をすべてコピーしたか確かめてください（SAPISID が含まれているはずです）"))
         }
-    })
-    if (!started) return null
-    // Cookie が1つも無いと visit が呼ばれないので、少し待って打ち切る
-    val cookies = withTimeoutOrNull(3_000) { done.await() } ?: synchronized(collected) { collected.toList() }
-    if (cookies.isEmpty()) return null
-    return cookies.joinToString("; ") { "${it.name}=${it.value}" }
+        runCatching {
+            val request = HttpRequest.newBuilder(URI(WebLogin.MUSIC_ORIGIN + "/"))
+                .timeout(Duration.ofSeconds(20))
+                .header("Cookie", cookie)
+                .header("User-Agent", BROWSER_USER_AGENT)
+                .header("Accept-Language", "ja,en;q=0.8")
+                .GET()
+                .build()
+            client.send(request, HttpResponse.BodyHandlers.ofString())
+        }.fold(
+            onSuccess = { response ->
+                val config = WebLogin.configFromPage(response.body())
+                val session = config?.let { WebLogin.session(cookie, it) }
+                if (session != null) Result.success(session)
+                else Result.failure(IllegalStateException("この Cookie ではログインできませんでした。ブラウザでログインし直してから、もう一度コピーしてください"))
+            },
+            onFailure = { Result.failure(IllegalStateException("YouTube Music につながりませんでした: ${it.message}")) },
+        )
+    }
 }

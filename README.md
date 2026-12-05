@@ -40,7 +40,7 @@ Kotlin Multiplatform + Compose Multiplatform で作っていて、画面と機�
 
 上の機能は PC 版でも同じように使えます。PC 版ならではの点：
 
-- ログインはアプリ内のブラウザ（Chromium）で行う。初めてログインするときに、ブラウザ（約150MB）をダウンロードする
+- ログインは普段使いのブラウザで行う。ブラウザで YouTube Music にログインし、開発者ツールでコピーした Cookie をアプリに貼り付ける（手順はログイン画面に表示。残りの値はアプリが自動で読む）
 - 音声は FFmpeg（同梱）でデコードし、正規化・音量の一定化・イコライザー・バランス・モノラルはアプリ内で処理する。イコライザーのバンドとプリセットは Android の標準と同じ
 - 再生デバイスは、PC の音声出力の一覧から選ぶ
 - 窓を閉じても再生中ならタスクトレイに残って再生を続ける。トレイのメニューから再生・一時停止・曲送り
@@ -56,13 +56,13 @@ Kotlin Multiplatform + Compose Multiplatform で作っていて、画面と機�
 |---|---|
 | `shared` | Android・PC共通。YouTube Music との通信、全画面のUI（Compose Multiplatform） |
 | `androidApp` | Android専用。再生サービス（Media3 / ExoPlayer）、ログイン画面、ログイン情報の保存 |
-| `desktopApp` | PC専用。再生エンジン（FFmpeg + Java Sound）、ログイン用ブラウザ（KCEF）、保存・暗号化、トレイ、メディアキー、Discord Rich Presence |
+| `desktopApp` | PC専用。再生エンジン（FFmpeg + Java Sound）、Cookie でのログイン、保存・暗号化、トレイ、メディアキー、Discord Rich Presence |
 
 主なライブラリ：
 
 - [InnerTubeX](https://github.com/MetrolistGroup/innertubex) — YouTube の InnerTube API 通信と再生URLの解決
 - Media3（ExoPlayer, MediaSession）
-- PC版：JavaCV（FFmpeg）、KCEF（Chromium Embedded Framework）、JNA、JNativeHook
+- PC版：JavaCV（FFmpeg）、JNA、JNativeHook
 - Ktor, kotlinx.serialization, Coil 3
 
 ## ビルド

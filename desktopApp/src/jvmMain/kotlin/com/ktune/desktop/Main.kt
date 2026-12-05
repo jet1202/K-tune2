@@ -22,7 +22,6 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
-import com.ktune.desktop.login.EmbeddedBrowser
 import com.ktune.desktop.login.LoginContent
 import com.ktune.desktop.playback.AudioOutputs
 import com.ktune.desktop.storage.AppDirs
@@ -46,7 +45,6 @@ fun main() {
         KtuneDesktop(app, windowStore, onExit = {
             mediaKeys.stop()
             app.close()
-            EmbeddedBrowser.shutdown()
             exitApplication()
         })
     }

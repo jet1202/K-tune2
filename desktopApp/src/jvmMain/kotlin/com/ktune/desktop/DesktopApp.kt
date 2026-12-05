@@ -56,6 +56,13 @@ class DesktopApp {
         DiscordPresence(id, player.state, settings.state.map { it.discordPresence })
     }
 
+    init {
+        // v0.11 までのアプリ内ブラウザ（Chromium）は使わなくなったので、残っていれば消して容量を空ける
+        Thread({
+            listOf("kcef-bundle", "kcef-cache").map { File(AppDirs.data, it) }.filter { it.exists() }.forEach { it.deleteRecursively() }
+        }, "ktune-cleanup").apply { isDaemon = true }.start()
+    }
+
     fun close() {
         discord?.close()
         player.release()

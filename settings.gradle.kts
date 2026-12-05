@@ -19,10 +19,6 @@ dependencyResolutionManagement {
                 includeGroup("com.github.MetrolistGroup.quackjs")
             }
         }
-        // PC版のアプリ内ブラウザ（KCEF）が使う
-        maven("https://jogamp.org/deployment/maven") {
-            content { includeGroupByRegex("""org\.jogamp.*""") }
-        }
     }
 }
 

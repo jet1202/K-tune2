@@ -37,7 +37,6 @@ kotlin {
             implementation(libs.smbj)
             implementation(libs.jna.platform)
             implementation(libs.jnativehook)
-            implementation(libs.kcef)
             // FFmpeg（音声のデコード）。JavaCV のうち FFmpeg の部分だけを使う
             implementation(libs.javacv.get().toString()) { isTransitive = false }
             implementation(libs.javacpp)
@@ -51,18 +50,6 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.ktune.desktop.MainKt"
-        jvmArgs += listOf(
-            // アプリ内ブラウザ（KCEF）が AWT の内部を使う
-            "--add-opens=java.desktop/sun.awt=ALL-UNNAMED",
-            "--add-opens=java.desktop/java.awt.peer=ALL-UNNAMED",
-        )
-        // Mac だけにある部分（ほかの OS で指定すると警告が出る。配布用は各 OS でビルドする）
-        if (nativePlatform.startsWith("macosx")) {
-            jvmArgs += listOf(
-                "--add-opens=java.desktop/sun.lwawt=ALL-UNNAMED",
-                "--add-opens=java.desktop/sun.lwawt.macosx=ALL-UNNAMED",
-            )
-        }
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "K-tune2"
