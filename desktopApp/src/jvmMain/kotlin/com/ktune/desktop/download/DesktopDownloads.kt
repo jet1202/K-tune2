@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -40,10 +42,19 @@ class DesktopDownloads(
     private val store: KeyValueStore,
     private val dir: File,
 ) : Downloads {
+    /** 保存する状態（名前はファイルに書く値）。 */
+    @Serializable
+    private enum class State {
+        @SerialName("queued") Queued,
+        @SerialName("running") Running,
+        @SerialName("done") Done,
+        @SerialName("failed") Failed,
+    }
+
     @Serializable
     private data class Record(
         val song: Song,
-        val status: String,
+        val status: State,
         val bytes: Long = 0,
         val total: Long? = null,
         val startedAt: Long,
@@ -72,13 +83,13 @@ class DesktopDownloads(
         synchronized(lock) {
             saved.forEach { r ->
                 // 終わっていたはずなのにファイルが無いものは、やり直す
-                val fixed = if (r.status == DONE && !fileOf(r.song.videoId).exists()) r.copy(status = QUEUED, bytes = 0) else r
+                val fixed = if (r.status == State.Done && !fileOf(r.song.videoId).exists()) r.copy(status = State.Queued, bytes = 0) else r
                 records[r.song.videoId] = fixed
             }
         }
         publish(save = true)
         // 途中だったものを続ける
-        synchronized(lock) { records.values.filter { it.status == QUEUED || it.status == RUNNING }.map { it.song.videoId } }
+        synchronized(lock) { records.values.filter { it.status == State.Queued || it.status == State.Running }.map { it.song.videoId } }
             .forEach(::start)
     }
 
@@ -96,9 +107,9 @@ class DesktopDownloads(
             // 共有フォルダの曲はダウンロードしない（もともと手元のネットワークにある）
             songs.filterNot { SmbSongs.isSmb(it.videoId) }.distinctBy { it.videoId }.forEach { song ->
                 val existing = records[song.videoId]
-                if (existing != null && existing.status != FAILED) return@forEach
+                if (existing != null && existing.status != State.Failed) return@forEach
                 records.remove(song.videoId)
-                records[song.videoId] = Record(song, QUEUED, startedAt = System.currentTimeMillis())
+                records[song.videoId] = Record(song, State.Queued, startedAt = System.currentTimeMillis())
                 added += song.videoId
             }
         }
@@ -134,7 +145,7 @@ class DesktopDownloads(
 
     private suspend fun run(videoId: String) {
         val song = synchronized(lock) { records[videoId]?.song } ?: return
-        update(videoId) { it.copy(status = RUNNING) }
+        update(videoId) { it.copy(status = State.Running) }
         val part = File(dir, safeName(videoId) + ".part")
         val result = runCatchingCancellable {
             // ダウンロード用の音質で取得する
@@ -151,7 +162,7 @@ class DesktopDownloads(
                     var position = 0L
                     var lastPublish = 0L
                     while (true) {
-                        currentCoroutineContextEnsureActive()
+                        currentCoroutineContext().ensureActive()
                         val n = source.read(position, buffer, 0, buffer.size)
                         if (n < 0) break
                         out.write(buffer, 0, n)
@@ -170,15 +181,13 @@ class DesktopDownloads(
             if (!part.renameTo(target)) error("ファイルを保存できませんでした")
         }
         if (result.isSuccess) {
-            update(videoId) { it.copy(status = DONE, bytes = fileOf(videoId).length()) }
+            update(videoId) { it.copy(status = State.Done, bytes = fileOf(videoId).length()) }
         } else {
             part.delete()
-            update(videoId) { it.copy(status = FAILED) }
+            update(videoId) { it.copy(status = State.Failed) }
         }
         synchronized(lock) { jobs.remove(videoId) }
     }
-
-    private suspend fun currentCoroutineContextEnsureActive() = kotlin.coroutines.coroutineContext.ensureActive()
 
     private fun update(videoId: String, save: Boolean = true, transform: (Record) -> Record) {
         synchronized(lock) {
@@ -191,18 +200,18 @@ class DesktopDownloads(
     private fun publish(save: Boolean) {
         val snapshot = synchronized(lock) { records.values.toList() }
         if (save) store.putString(KEY, json.encodeToString(ListSerializer(Record.serializer()), snapshot))
-        completed = snapshot.filter { it.status == DONE }.mapTo(HashSet()) { it.song.videoId }
+        completed = snapshot.filter { it.status == State.Done }.mapTo(HashSet()) { it.song.videoId }
         _entries.value = snapshot.sortedByDescending { it.startedAt }.map { r ->
             DownloadEntry(
                 song = r.song,
                 status = when (r.status) {
-                    DONE -> DownloadStatus.Completed
-                    FAILED -> DownloadStatus.Failed
-                    RUNNING -> DownloadStatus.Downloading
-                    else -> DownloadStatus.Queued
+                    State.Done -> DownloadStatus.Completed
+                    State.Failed -> DownloadStatus.Failed
+                    State.Running -> DownloadStatus.Downloading
+                    State.Queued -> DownloadStatus.Queued
                 },
                 progress = r.total?.takeIf { it > 0 }?.let { (r.bytes.toFloat() / it).coerceIn(0f, 1f) }
-                    ?: if (r.status == DONE) 1f else null,
+                    ?: if (r.status == State.Done) 1f else null,
                 bytes = r.bytes,
             )
         }
@@ -214,13 +223,10 @@ class DesktopDownloads(
     }
 
     /** ファイル名に使えない文字を除く（曲 ID は英数字と - _ だけのはずだが念のため）。 */
-    private fun safeName(videoId: String) = videoId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+    private fun safeName(videoId: String) = videoId.replace(UNSAFE_CHARS, "_")
 
     private companion object {
         const val KEY = "downloads"
-        const val QUEUED = "queued"
-        const val RUNNING = "running"
-        const val DONE = "done"
-        const val FAILED = "failed"
+        val UNSAFE_CHARS = Regex("[^A-Za-z0-9_-]")
     }
 }

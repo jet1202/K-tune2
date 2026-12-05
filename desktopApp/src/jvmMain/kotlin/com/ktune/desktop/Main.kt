@@ -34,6 +34,8 @@ import com.ktune.shared.ui.KtuneApp
 import com.ktune.shared.ui.KtuneTheme
 import com.ktune.shared.ui.PlatformFeatures
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.io.File
 
 fun main() {
@@ -53,7 +55,11 @@ fun main() {
 @Composable
 private fun ApplicationScope.KtuneDesktop(app: DesktopApp, windowStore: FileKeyValueStore, onExit: () -> Unit) {
     val appSettings by app.settings.state.collectAsState()
-    val playerState by app.player.state.collectAsState()
+    // トレイに要る値だけを見る（再生位置が変わるたびにトレイや窓を作り直さない）
+    val tray by remember {
+        app.player.state.map { TrayInfo(it.current?.let { s -> "${s.title} - ${s.artists}" }, it.current != null, it.isPlaying, it.hasNext) }
+            .distinctUntilChanged()
+    }.collectAsState(TrayInfo())
     var windowVisible by remember { mutableStateOf(true) }
     var showLogin by remember { mutableStateOf(false) }
     var choosingOutput by remember { mutableStateOf(false) }
@@ -88,12 +94,12 @@ private fun ApplicationScope.KtuneDesktop(app: DesktopApp, windowStore: FileKeyV
         Tray(
             icon = icon,
             state = trayState,
-            tooltip = playerState.current?.let { "${it.title} - ${it.artists}" } ?: "K-tune2",
+            tooltip = tray.nowPlaying ?: "K-tune2",
             onAction = { windowVisible = true },
         ) {
-            Item(if (playerState.isPlaying) "一時停止" else "再生", enabled = playerState.current != null, onClick = app.player::togglePlayPause)
-            Item("次の曲", enabled = playerState.hasNext, onClick = app.player::next)
-            Item("前の曲", enabled = playerState.current != null, onClick = app.player::previous)
+            Item(if (tray.isPlaying) "一時停止" else "再生", enabled = tray.hasSong, onClick = app.player::togglePlayPause)
+            Item("次の曲", enabled = tray.hasNext, onClick = app.player::next)
+            Item("前の曲", enabled = tray.hasSong, onClick = app.player::previous)
             Separator()
             Item("K-tune2 を開く", onClick = { windowVisible = true })
             Item("終了", onClick = onExit)
@@ -103,7 +109,7 @@ private fun ApplicationScope.KtuneDesktop(app: DesktopApp, windowStore: FileKeyV
     Window(
         onCloseRequest = {
             // 再生中なら、窓を閉じてもトレイで再生を続ける（Android でアプリを閉じても再生が続くのと同じ）
-            if (isTraySupported && playerState.isPlaying) {
+            if (isTraySupported && app.player.state.value.isPlaying) {
                 windowVisible = false
                 if (!toldAboutTray) {
                     toldAboutTray = true
@@ -163,6 +169,14 @@ private fun ApplicationScope.KtuneDesktop(app: DesktopApp, windowStore: FileKeyV
         }
     }
 }
+
+/** トレイに出す内容。 */
+private data class TrayInfo(
+    val nowPlaying: String? = null,
+    val hasSong: Boolean = false,
+    val isPlaying: Boolean = false,
+    val hasNext: Boolean = false,
+)
 
 /** 窓の大きさと位置を覚えておき、次に開いたときに戻す。 */
 @OptIn(kotlinx.coroutines.FlowPreview::class)

@@ -10,7 +10,6 @@ import org.bytedeco.javacv.FrameGrabber
 import java.nio.FloatBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
@@ -84,8 +83,8 @@ class AudioEngine(private val listener: Listener) {
 
     // ---- 再生用のスレッドだけが触る ----
     private var grabber: FFmpegFrameGrabber? = null
-    private var line: SourceDataLine? = null
-    private var lineRate = 0
+    @Volatile private var line: SourceDataLine? = null
+    @Volatile private var lineRate = 0
     private var deviceName: String? = null
     @Volatile private var baseMs = 0L
     @Volatile private var framesWritten = 0L
@@ -126,7 +125,9 @@ class AudioEngine(private val listener: Listener) {
 
     private fun loop() {
         while (true) {
-            val cmd = if (wantPlay && grabber != null) commands.poll() else commands.poll(200, TimeUnit.MILLISECONDS)
+            // 鳴らしているあいだは命令を待たずにデコードを続け、それ以外は命令が来るまで眠る
+            val decoding = wantPlay && grabber != null
+            val cmd = if (decoding) commands.poll() else commands.take()
             if (cmd != null && !handle(cmd)) return
             if (wantPlay && grabber != null) {
                 try {
@@ -289,7 +290,7 @@ class AudioEngine(private val listener: Listener) {
         val count = buffer.remaining() and 1.inv() // 左右そろった分だけ
         if (count == 0) return
         if (samples.size < count) samples = FloatArray(count)
-        buffer.get(samples, 0, count)
+        buffer.get(samples, 0, count) // まとめて写すほうが速い
         for (i in 0 until count) samples[i] *= 32768f
         val frames = count / 2
         equalizer.process(samples, frames)

@@ -63,7 +63,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "K-tune2"
-            packageVersion = "0.10.0"
+            packageVersion = "0.10.1"
             description = "YouTube Music client"
             vendor = "K-tune2"
             licenseFile.set(rootProject.file("LICENSE"))

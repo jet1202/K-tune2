@@ -33,13 +33,10 @@ class FileByteSource(path: java.io.File) : ByteSource {
  * FFmpeg は位置を移すとき「reset してから skip」するので、mark は常に先頭とし、skip で位置だけを動かす。
  */
 class SeekableInputStream(private val source: ByteSource) : InputStream() {
-    var position = 0L
-        private set
+    private var position = 0L
+    private val one = ByteArray(1)
 
-    override fun read(): Int {
-        val one = ByteArray(1)
-        return if (read(one, 0, 1) <= 0) -1 else one[0].toInt() and 0xFF
-    }
+    override fun read(): Int = if (read(one, 0, 1) <= 0) -1 else one[0].toInt() and 0xFF
 
     override fun read(b: ByteArray, off: Int, len: Int): Int {
         if (len == 0) return 0

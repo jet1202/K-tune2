@@ -5,6 +5,7 @@ import com.ktune.desktop.smb.SmbByteSource
 import com.ktune.desktop.smb.SmbShares
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.model.Song
+import com.ktune.shared.model.SongText
 import com.ktune.shared.network.SmbSongs
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.Normalization
@@ -56,11 +57,13 @@ class DesktopPlayerController(
     private var repeatOne = false
     private var lastError: String? = null
     private var token = 0L
-    private var progressJob: Job? = null
-    private var stableJob: Job? = null
+    /** 再生中だけ動かす、再生位置などを定期的に更新する処理。 */
+    private var ticker: Job? = null
     private var autoplayFor: String? = null
     /** 最後の曲を再生し終えて止まっている。 */
     private var ended = false
+    /** 今の曲の読み込みか再生に失敗して止まっている（再生ボタンで読み込み直す）。 */
+    private var failed = false
 
     /** 出力先の名前。null なら OS の標準。 */
     var outputDevice: String? = prefs.getString(KEY_DEVICE)
@@ -118,8 +121,7 @@ class DesktopPlayerController(
         when {
             ended -> startAt(index, play = true)
             engine.isPlaying -> engine.pause()
-            // 再生エラーのあとなどで止まっているときは、その曲を読み込み直す
-            lastLoadedToken != token -> startAt(index, play = true, startMs = _state.value.positionMs)
+            failed -> startAt(index, play = true, startMs = _state.value.positionMs)
             else -> engine.play()
         }
     }
@@ -212,14 +214,12 @@ class DesktopPlayerController(
 
     // ---------- 曲の読み込み ----------
 
-    private var lastLoadedToken = -1L
-
     private fun startAt(newIndex: Int, play: Boolean, startMs: Long = 0) {
         index = newIndex
         ended = false
+        failed = false
         val song = queue[newIndex]
         val myToken = ++token
-        lastLoadedToken = myToken
         details.value = PlaybackDetails(song.videoId, offline = downloads.isDownloaded(song.videoId))
         var stream: ResolvedStream? = null
         engine.load(
@@ -321,7 +321,7 @@ class DesktopPlayerController(
     override fun onError(token: Long, error: Throwable) {
         scope.launch {
             if (token != this@DesktopPlayerController.token) return@launch
-            lastLoadedToken = -1
+            failed = true
             lastError = "再生できませんでした: ${error.cause?.message ?: error.message ?: error.javaClass.simpleName}"
             refresh()
         }
@@ -375,48 +375,43 @@ class DesktopPlayerController(
             endAction = settings.state.value.endAction,
             error = lastError,
         )
-        updateProgressPolling(playing)
-        updateStableMonitor(playing)
+        updateTicker(playing)
     }
 
-    /** 再生中だけ、0.5秒ごとに再生位置を更新する。 */
-    private fun updateProgressPolling(playing: Boolean) {
-        if (playing && progressJob?.isActive != true) {
-            progressJob = scope.launch {
-                while (isActive) {
-                    _state.update {
-                        it.copy(
-                            positionMs = engine.positionMs,
-                            durationMs = engine.durationMs.takeIf { d -> d > 0 } ?: it.durationMs,
-                            isBuffering = engine.isBuffering,
-                        )
+    /**
+     * 再生中だけ、0.5秒ごとに再生位置と「音量を一定にする」の量を更新する。
+     * 値が変わらなければ状態を作り直さない（画面の描き直しを減らす）。
+     */
+    private fun updateTicker(playing: Boolean) {
+        if (playing) {
+            if (ticker?.isActive != true) {
+                ticker = scope.launch {
+                    while (isActive) {
+                        tick()
+                        delay(TICK_MS)
                     }
-                    delay(500)
                 }
             }
-        } else if (!playing) {
-            progressJob?.cancel()
-            progressJob = null
-        }
-    }
-
-    /** 「音量を一定にする」で今かけている量を、オンで再生しているあいだだけ「詳細」に出す。 */
-    private fun updateStableMonitor(playing: Boolean) {
-        val active = playing && engine.gain.stable
-        if (active && stableJob?.isActive != true) {
-            stableJob = scope.launch {
-                while (isActive) {
-                    publishStableGain()
-                    delay(500)
-                }
-            }
-        } else if (!active) {
-            stableJob?.cancel()
-            stableJob = null
+        } else {
+            ticker?.cancel()
+            ticker = null
             publishStableGain()
         }
     }
 
+    private fun tick() {
+        val position = engine.positionMs
+        val duration = engine.durationMs
+        val buffering = engine.isBuffering
+        _state.update {
+            val newDuration = duration.takeIf { d -> d > 0 } ?: it.durationMs
+            if (it.positionMs == position && it.durationMs == newDuration && it.isBuffering == buffering) it
+            else it.copy(positionMs = position, durationMs = newDuration, isBuffering = buffering)
+        }
+        publishStableGain()
+    }
+
+    /** 「音量を一定にする」で今かけている量を「詳細」に出す（オフなら消す）。 */
     private fun publishStableGain() {
         val now = engine.gain.stableGainDb?.toDouble()
         details.update { d -> if (d == null || d.stableGainDb == now) d else d.copy(stableGainDb = now) }
@@ -424,6 +419,7 @@ class DesktopPlayerController(
 
     private companion object {
         const val KEY_DEVICE = "output_device"
+        const val TICK_MS = 500L
 
         /** これより後ろで「前の曲」を押したら、曲の頭に戻る（Media3 と同じ）。 */
         const val MAX_SEEK_TO_PREVIOUS_MS = 3000L
@@ -431,4 +427,4 @@ class DesktopPlayerController(
 }
 
 /** 曲の長さ（"3:45" などから）。分からなければ 0。 */
-private fun Song.durationMs(): Long = com.ktune.shared.model.SongText.parseDurationSec(durationText)?.let { it * 1000L } ?: 0L
+private fun Song.durationMs(): Long = SongText.parseDurationSec(durationText)?.let { it * 1000L } ?: 0L
