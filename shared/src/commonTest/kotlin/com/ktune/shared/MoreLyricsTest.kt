@@ -2,8 +2,8 @@ package com.ktune.shared
 
 import com.ktune.shared.lyrics.KuGouLyrics
 import com.ktune.shared.lyrics.LrcParser
-import com.ktune.shared.lyrics.LyricsMatch
 import com.ktune.shared.lyrics.LrcRedLyrics
+import com.ktune.shared.lyrics.LyricsMatch
 import com.ktune.shared.model.Song
 import com.ktune.shared.settings.Settings
 import com.ktune.shared.settings.SourceEntry

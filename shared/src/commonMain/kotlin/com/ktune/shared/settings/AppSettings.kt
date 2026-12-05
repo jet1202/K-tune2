@@ -1,8 +1,9 @@
 package com.ktune.shared.settings
 
-import com.ktune.shared.player.VolumeLeveler
 import com.ktune.shared.player.EndAction
+import com.ktune.shared.player.VolumeLeveler
 import com.ktune.shared.storage.KeyValueStore
+import com.ktune.shared.util.decodeOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -109,9 +110,7 @@ class AppSettings(private val store: KeyValueStore) {
     fun setEndAction(action: EndAction) = update { it.copy(endAction = action) }
 
     private fun load(): Settings {
-        store.getString(KEY)?.let { saved ->
-            runCatching { return json.decodeFromString(Settings.serializer(), saved) }
-        }
+        json.decodeOrNull(Settings.serializer(), store.getString(KEY))?.let { return it }
         // v0.3 までは「キューの最後まで再生したら」だけを別に保存していた
         val oldEndAction = store.getString(OLD_KEY_END_ACTION)?.let { name -> EndAction.entries.firstOrNull { it.name == name } }
         return Settings(endAction = oldEndAction ?: EndAction.Autoplay)

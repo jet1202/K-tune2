@@ -89,11 +89,7 @@ class YouTubeDataSource(
             throw IOException("再生URLを取得できませんでした: ${e.message}", e)
         }
         stream = resolved
-        end = when {
-            dataSpec.length != C.LENGTH_UNSET.toLong() -> dataSpec.position + dataSpec.length
-            resolved.contentLength != null -> resolved.contentLength!!
-            else -> -1L
-        }
+        end = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.position + dataSpec.length else resolved.contentLength ?: -1L
         openChunk()
     }
 
@@ -120,7 +116,7 @@ class YouTubeDataSource(
         if (chunkRemaining == 0L) openChunk()
 
         val toRead = if (chunkRemaining > 0) minOf(length.toLong(), chunkRemaining).toInt() else length
-        val read = upstream!!.read(buffer, offset, toRead)
+        val read = (upstream ?: throw IOException("開く前に読もうとしました")).read(buffer, offset, toRead)
         if (read == C.RESULT_END_OF_INPUT) {
             // サーバーが範囲の途中で切った場合は、続きから取り直す
             if (end >= 0 && position < end && reopenCount++ < 3) {

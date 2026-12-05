@@ -1,23 +1,22 @@
 package com.ktune.android
 
-import com.ktune.shared.settings.lyricsSourceOrder
-import com.ktune.shared.youtube.streamSources
-
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.ktune.android.download.AppDownloads
 import com.ktune.android.playback.AudioEffects
-import com.ktune.android.session.PrefsPlayerConfigRepository
 import com.ktune.android.session.PrefsKeyValueStore
+import com.ktune.android.session.PrefsPlayerConfigRepository
 import com.ktune.android.session.PrefsSessionStore
 import com.ktune.android.smb.SmbShares
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.session.AccountStore
 import com.ktune.shared.settings.AppSettings
-import com.ktune.shared.storage.PinStore
+import com.ktune.shared.settings.lyricsSourceOrder
 import com.ktune.shared.storage.LocalPlaylistStore
+import com.ktune.shared.storage.PinStore
 import com.ktune.shared.youtube.YouTubeMusic
+import com.ktune.shared.youtube.streamSources
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class KtuneApplication : Application() {

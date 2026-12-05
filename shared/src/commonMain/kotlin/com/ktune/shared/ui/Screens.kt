@@ -1,12 +1,5 @@
 package com.ktune.shared.ui
 
-import com.ktune.shared.network.SmbServer
-
-import com.ktune.shared.storage.LocalPlaylist
-import androidx.compose.material.icons.filled.Add
-import com.ktune.shared.download.DownloadEntry
-import com.ktune.shared.download.DownloadStatus
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,10 +19,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -49,12 +44,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ktune.shared.util.runCatchingCancellable
+import com.ktune.shared.download.DownloadEntry
+import com.ktune.shared.download.DownloadStatus
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.HomeSection
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.Song
+import com.ktune.shared.network.SmbServer
+import com.ktune.shared.storage.LocalPlaylist
+import com.ktune.shared.util.runCatchingCancellable
 
 /** 読み込み状態。 */
 sealed interface Load<out T> {

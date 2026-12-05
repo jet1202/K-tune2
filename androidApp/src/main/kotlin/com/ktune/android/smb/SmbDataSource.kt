@@ -45,7 +45,7 @@ class SmbDataSource(private val shares: SmbShares) : BaseDataSource(/* isNetwork
         if (remaining <= 0) return C.RESULT_END_OF_INPUT
         val toRead = minOf(length.toLong(), remaining, MAX_READ).toInt()
         val read = try {
-            file!!.read(buffer, position, offset, toRead)
+            (file ?: throw IOException("開く前に読もうとしました")).read(buffer, position, offset, toRead)
         } catch (e: Exception) {
             throw IOException("共有フォルダからの読み込みに失敗しました: ${e.message}", e)
         }

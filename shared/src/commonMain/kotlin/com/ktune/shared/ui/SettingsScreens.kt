@@ -1,31 +1,10 @@
 package com.ktune.shared.ui
 
-import com.ktune.shared.player.VolumeLeveler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Compress
-import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material.icons.filled.LinearScale
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.Dp
-import com.ktune.shared.settings.AccentColor
-import com.ktune.shared.settings.ThemeMode
-
-import com.ktune.shared.session.SavedAccount
-import androidx.compose.material3.IconButton
-import androidx.compose.foundation.lazy.items
-
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -34,28 +13,40 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.LinearScale
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.Source
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -72,20 +63,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ktune.shared.AppInfo
+import com.ktune.shared.player.VolumeLeveler
+import com.ktune.shared.session.SavedAccount
+import com.ktune.shared.settings.AccentColor
 import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.settings.SeekSecondsChoices
 import com.ktune.shared.settings.Settings
-import com.ktune.shared.settings.StreamQuality
 import com.ktune.shared.settings.SourceIds
+import com.ktune.shared.settings.StreamQuality
+import com.ktune.shared.settings.ThemeMode
 import com.ktune.shared.settings.lyricsSourceOrder
 import com.ktune.shared.settings.songSourceLabel
 import com.ktune.shared.settings.songSourceOrder
-import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.Source
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -164,11 +162,7 @@ fun SettingsScreen(
     downloadSummary: String? = null,
     onDeleteAllDownloads: (() -> Unit)? = null,
 ) {
-    var picking by remember { mutableStateOf<QualityTarget?>(null) }
-    var confirmDeleteDownloads by remember { mutableStateOf(false) }
-    var pickingSeek by remember { mutableStateOf<Boolean?>(null) } // true: 早送り, false: 巻き戻し
-    var pickingTheme by remember { mutableStateOf(false) }
-    var pickingColor by remember { mutableStateOf<ColorTarget?>(null) }
+    var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     val dark = settings.isDarkTheme()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
@@ -179,7 +173,7 @@ fun SettingsScreen(
                     target.label,
                     summary = target.get(settings).label + (target.note?.let { "（$it）" } ?: ""),
                     icon = target.icon,
-                    onClick = { picking = target },
+                    onClick = { dialog = SettingsDialog.Quality(target) },
                 )
             }
         }
@@ -292,21 +286,21 @@ fun SettingsScreen(
                     "ダウンロードした曲をすべて削除",
                     summary = downloadSummary,
                     icon = Icons.Default.DeleteOutline,
-                    onClick = onDeleteAllDownloads?.let { { confirmDeleteDownloads = true } },
+                    onClick = onDeleteAllDownloads?.let { { dialog = SettingsDialog.DeleteDownloads } },
                 )
             }
         }
 
         item { SettingsHeader("テーマ") }
         item {
-            SettingsRow("テーマ", summary = settings.themeMode.label, icon = Icons.Default.Contrast, onClick = { pickingTheme = true })
+            SettingsRow("テーマ", summary = settings.themeMode.label, icon = Icons.Default.Contrast, onClick = { dialog = SettingsDialog.Theme })
         }
         item {
             SettingsRow(
                 "ハイライトカラー",
                 summary = settings.accentColor.label,
                 icon = Icons.Default.Palette,
-                onClick = { pickingColor = ColorTarget.Accent },
+                onClick = { dialog = SettingsDialog.PickColor(ColorTarget.Accent) },
                 trailing = { ColorDot(settings.accentColor.color(dark), selected = false) },
             )
         }
@@ -316,7 +310,7 @@ fun SettingsScreen(
                 "シークバーの色",
                 summary = seek?.label ?: "ハイライトカラーと同じ",
                 icon = Icons.Default.LinearScale,
-                onClick = { pickingColor = ColorTarget.SeekBar },
+                onClick = { dialog = SettingsDialog.PickColor(ColorTarget.SeekBar) },
                 trailing = { ColorDot((seek ?: settings.accentColor).color(dark), selected = false) },
             )
         }
@@ -333,73 +327,79 @@ fun SettingsScreen(
         }
         if (settings.seekButtons) {
             item {
-                SettingsRow("巻き戻す秒数", summary = "${settings.seekBackSeconds}秒", icon = Icons.Default.FastRewind, onClick = { pickingSeek = false })
+                SettingsRow("巻き戻す秒数", summary = "${settings.seekBackSeconds}秒", icon = Icons.Default.FastRewind, onClick = { dialog = SettingsDialog.SeekSeconds(forward = false) })
             }
             item {
-                SettingsRow("早送りする秒数", summary = "${settings.seekForwardSeconds}秒", icon = Icons.Default.FastForward, onClick = { pickingSeek = true })
+                SettingsRow("早送りする秒数", summary = "${settings.seekForwardSeconds}秒", icon = Icons.Default.FastForward, onClick = { dialog = SettingsDialog.SeekSeconds(forward = true) })
             }
         }
 
         item { SettingsHeader("情報") }
         item { SettingsRow("バージョン", summary = appVersion) }
-        item { SettingsRow("ソースコード", summary = "github.com/jet1202/K-tune2（GPL-3.0）") }
+        item { SettingsRow("ソースコード", summary = AppInfo.SOURCE_URL.removePrefix("https://") + "（GPL-3.0）") }
         item { SettingsRow("オープンソースライセンス", summary = "使っているライブラリとそのライセンス", onClick = onOpenLicenses) }
     }
 
-    picking?.let { target ->
-        ChoiceDialog(
-            title = "${target.label}の音質",
+    val close = { dialog = null }
+    when (val d = dialog) {
+        null -> {}
+        is SettingsDialog.Quality -> ChoiceDialog(
+            title = "${d.target.label}の音質",
             options = StreamQuality.entries,
-            selected = target.get(settings),
+            selected = d.target.get(settings),
             label = { it.label },
             description = { it.description },
-            onSelect = { q -> onChange { target.set(it, q) } },
-            onDismiss = { picking = null },
+            onSelect = { q -> onChange { d.target.set(it, q) } },
+            onDismiss = close,
         )
-    }
-    if (confirmDeleteDownloads) {
-        ConfirmDialog(
+        SettingsDialog.DeleteDownloads -> ConfirmDialog(
             title = "ダウンロードした曲をすべて削除しますか？",
             text = "$downloadSummary を削除します。ダウンロード中の曲も中止します。",
             confirmLabel = "削除",
             onConfirm = { onDeleteAllDownloads?.invoke() },
-            onDismiss = { confirmDeleteDownloads = false },
+            onDismiss = close,
         )
-    }
-    pickingSeek?.let { forward ->
-        ChoiceDialog(
-            title = if (forward) "早送りする秒数" else "巻き戻す秒数",
+        is SettingsDialog.SeekSeconds -> ChoiceDialog(
+            title = if (d.forward) "早送りする秒数" else "巻き戻す秒数",
             options = SeekSecondsChoices,
-            selected = if (forward) settings.seekForwardSeconds else settings.seekBackSeconds,
+            selected = if (d.forward) settings.seekForwardSeconds else settings.seekBackSeconds,
             label = { "${it}秒" },
-            onSelect = { sec -> onChange { if (forward) it.copy(seekForwardSeconds = sec) else it.copy(seekBackSeconds = sec) } },
-            onDismiss = { pickingSeek = null },
+            onSelect = { sec -> onChange { if (d.forward) it.copy(seekForwardSeconds = sec) else it.copy(seekBackSeconds = sec) } },
+            onDismiss = close,
         )
-    }
-    if (pickingTheme) {
-        ChoiceDialog(
+        SettingsDialog.Theme -> ChoiceDialog(
             title = "テーマ",
             options = ThemeMode.entries,
             selected = settings.themeMode,
             label = { it.label },
             onSelect = { mode -> onChange { it.copy(themeMode = mode) } },
-            onDismiss = { pickingTheme = false },
+            onDismiss = close,
         )
+        is SettingsDialog.PickColor -> {
+            val accent = d.target == ColorTarget.Accent
+            ColorPickerDialog(
+                title = if (accent) "ハイライトカラー" else "シークバーの色",
+                selected = if (accent) settings.accentColor else settings.seekBarColor,
+                dark = dark,
+                // シークバーは「ハイライトカラーと同じ」も選べる
+                sameAsAccent = if (accent) null else settings.accentColor,
+                onPick = { color ->
+                    onChange { if (accent) it.copy(accentColor = color ?: it.accentColor) else it.copy(seekBarColor = color) }
+                    close()
+                },
+                onDismiss = close,
+            )
+        }
     }
-    pickingColor?.let { target ->
-        ColorPickerDialog(
-            title = if (target == ColorTarget.Accent) "ハイライトカラー" else "シークバーの色",
-            selected = if (target == ColorTarget.Accent) settings.accentColor else settings.seekBarColor,
-            dark = dark,
-            // シークバーは「ハイライトカラーと同じ」も選べる
-            sameAsAccent = if (target == ColorTarget.SeekBar) settings.accentColor else null,
-            onPick = { color ->
-                onChange { if (target == ColorTarget.Accent) it.copy(accentColor = color ?: it.accentColor) else it.copy(seekBarColor = color) }
-                pickingColor = null
-            },
-            onDismiss = { pickingColor = null },
-        )
-    }
+}
+
+/** 設定画面から開くダイアログ。 */
+private sealed interface SettingsDialog {
+    data class Quality(val target: QualityTarget) : SettingsDialog
+    data object DeleteDownloads : SettingsDialog
+    data class SeekSeconds(val forward: Boolean) : SettingsDialog
+    data object Theme : SettingsDialog
+    data class PickColor(val target: ColorTarget) : SettingsDialog
 }
 
 private enum class ColorTarget { Accent, SeekBar }

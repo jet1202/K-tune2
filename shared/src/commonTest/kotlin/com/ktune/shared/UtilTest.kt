@@ -1,8 +1,12 @@
 package com.ktune.shared
 
 import com.ktune.shared.util.LruCache
+import com.ktune.shared.util.decodeOrNull
 import com.ktune.shared.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -40,5 +44,14 @@ class UtilTest {
         assertFailsWith<CancellationException> { runCatchingCancellable { throw CancellationException("stop") } }
         assertTrue(runCatchingCancellable { error("x") }.isFailure)
         assertEquals(1, runCatchingCancellable { 1 }.getOrNull())
+    }
+
+    @Test
+    fun decodeOrNullReturnsNullForMissingOrBrokenJson() {
+        val ints = ListSerializer(Int.serializer())
+        assertEquals(listOf(1, 2), Json.decodeOrNull(ints, "[1,2]"))
+        assertNull(Json.decodeOrNull(ints, null))
+        assertNull(Json.decodeOrNull(ints, "{壊れた"))
+        assertNull(Json.decodeOrNull(ints, "\"文字\""))
     }
 }

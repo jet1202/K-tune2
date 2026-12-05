@@ -1,6 +1,5 @@
 package com.ktune.shared.ui
 
-import com.ktune.shared.util.runCatchingCancellable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,8 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -50,6 +49,7 @@ import com.ktune.shared.lyrics.Lyrics
 import com.ktune.shared.model.Comment
 import com.ktune.shared.model.CommentPage
 import com.ktune.shared.model.Song
+import com.ktune.shared.util.runCatchingCancellable
 import kotlinx.coroutines.launch
 
 /**

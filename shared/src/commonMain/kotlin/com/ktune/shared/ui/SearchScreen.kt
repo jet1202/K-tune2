@@ -1,6 +1,5 @@
 package com.ktune.shared.ui
 
-import com.ktune.shared.util.runCatchingCancellable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.ktune.shared.model.CollectionKind
 import com.ktune.shared.model.HomeSection
 import com.ktune.shared.model.MusicItem
+import com.ktune.shared.util.runCatchingCancellable
 import com.ktune.shared.youtube.YouTubeMusic
 import kotlinx.coroutines.delay
 

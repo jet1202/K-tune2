@@ -1,9 +1,9 @@
 package com.ktune.shared
 
-import com.ktune.shared.model.SongText
 import com.ktune.shared.lyrics.LrcParser
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.AuthSession
+import com.ktune.shared.model.SongText
 import com.ktune.shared.session.AccountStore
 import com.ktune.shared.storage.InMemoryKeyValueStore
 import kotlin.test.Test

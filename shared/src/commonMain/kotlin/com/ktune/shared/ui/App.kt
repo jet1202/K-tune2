@@ -1,19 +1,12 @@
 package com.ktune.shared.ui
 
-import com.ktune.shared.util.LruCache
-import com.ktune.shared.util.runCatchingCancellable
-import androidx.compose.foundation.layout.Arrangement
-import com.ktune.shared.model.AccountInfo
-import com.ktune.shared.session.AccountStore
-import com.ktune.shared.session.SavedAccount
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,6 +29,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -60,26 +55,30 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ktune.shared.download.Downloads
+import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.CollectionKind
 import com.ktune.shared.model.CollectionPage
+import com.ktune.shared.model.CommentPage
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.Song
-import com.ktune.shared.player.PlayerController
-import com.ktune.shared.player.PlaybackDetails
-import com.ktune.shared.download.Downloads
-import kotlinx.coroutines.flow.StateFlow
-import com.ktune.shared.storage.PinStore
-import com.ktune.shared.storage.LocalPlaylistStore
-import androidx.compose.runtime.LaunchedEffect
-import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.network.NetworkShares
 import com.ktune.shared.network.SmbServer
 import com.ktune.shared.network.SmbSongs
-import com.ktune.shared.model.CommentPage
+import com.ktune.shared.player.PlaybackDetails
+import com.ktune.shared.player.PlayerController
+import com.ktune.shared.session.AccountStore
+import com.ktune.shared.session.SavedAccount
+import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.settings.EqualizerInfo
+import com.ktune.shared.storage.LocalPlaylistStore
+import com.ktune.shared.storage.PinStore
+import com.ktune.shared.util.LruCache
+import com.ktune.shared.util.runCatchingCancellable
 import com.ktune.shared.youtube.YouTubeMusic
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 private enum class Tab(val label: String, val icon: ImageVector) {
@@ -101,6 +100,12 @@ private sealed interface Route {
     data class SmbFolder(val serverId: String, val path: String) : Route
 }
 
+
+/** 共有フォルダの追加・編集のダイアログ。 */
+private sealed interface SmbDialog {
+    data object Add : SmbDialog
+    data class Edit(val server: SmbServer) : SmbDialog
+}
 
 /** プラットフォームごとの機能。無いものは null。 */
 class PlatformFeatures(
@@ -141,8 +146,7 @@ fun KtuneApp(
         val localPlaylists by playlistStore.playlists.collectAsState()
         val playlistDialogs = remember { PlaylistDialogState() }
         val smbServers = platform.networkShares?.servers?.collectAsState()?.value
-        var editingSmb by remember { mutableStateOf<SmbServer?>(null) }
-        var addingSmb by remember { mutableStateOf(false) }
+        var smbDialog by remember { mutableStateOf<SmbDialog?>(null) }
         val downloadEntries = platform.downloads?.entries?.collectAsState()?.value
         val downloadStates = remember(downloadEntries) { downloadEntries?.associateBy { it.song.videoId } }
         val scope = rememberCoroutineScope()
@@ -299,28 +303,20 @@ fun KtuneApp(
                                 actions = {
                                     if (route is Route.Collection && route.item.kind != CollectionKind.Artist) {
                                         val pinned = pins.any { it.browseId == route.item.browseId }
-                                        IconButton(onClick = {
-                                            val p = (page as? Load.Ready)?.value
-                                            pinStore.toggle(
-                                                route.item.copy(
-                                                    thumbnailUrl = route.item.thumbnailUrl ?: p?.thumbnailUrl,
-                                                    subtitle = route.item.subtitle.ifBlank { p?.subtitle.orEmpty() },
-                                                ),
-                                            )
-                                            toast(if (pinned) "ピン止めを外しました" else "ライブラリにピン止めしました")
-                                        }) {
-                                            Icon(
-                                                if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                                contentDescription = "ピン止め",
-                                                tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        }
-                                        CollectionMenuButton(
-                                            onPlayNext = { withFullSongs { songActions.playNext(it) } },
-                                            onAddToQueue = { withFullSongs { songActions.addToQueue(it) } },
-                                            onAddToQueueShuffled = { withFullSongs { songActions.addToQueue(it.shuffled()) } },
-                                            onDownloadAll = platform.downloads?.let { { withFullSongs { songActions.download(it) } } },
-                                            onAddToPlaylist = { withFullSongs { songActions.addToPlaylist(it) } },
+                                        CollectionActions(
+                                            pinned = pinned,
+                                            onTogglePin = {
+                                                val p = (page as? Load.Ready)?.value
+                                                pinStore.toggle(
+                                                    route.item.copy(
+                                                        thumbnailUrl = route.item.thumbnailUrl ?: p?.thumbnailUrl,
+                                                        subtitle = route.item.subtitle.ifBlank { p?.subtitle.orEmpty() },
+                                                    ),
+                                                )
+                                                toast(if (pinned) "ピン止めを外しました" else "ライブラリにピン止めしました")
+                                            },
+                                            canDownload = platform.downloads != null,
+                                            withFullSongs = ::withFullSongs,
                                         )
                                     }
                                     if (route is Route.LocalPlaylist) {
@@ -486,8 +482,8 @@ fun KtuneApp(
                                     onCreatePlaylist = { playlistDialogs.creating = true },
                                     smbServers = smbServers,
                                     onOpenSmb = { stack += Route.SmbFolder(it.id, it.path) },
-                                    onEditSmb = { editingSmb = it },
-                                    onAddSmb = { addingSmb = true },
+                                    onEditSmb = { smbDialog = SmbDialog.Edit(it) },
+                                    onAddSmb = { smbDialog = SmbDialog.Add },
                                 )
                             }
                         }
@@ -524,29 +520,53 @@ fun KtuneApp(
                     onDeleted = { id -> if ((stack.lastOrNull() as? Route.LocalPlaylist)?.id == id) stack.removeLastOrNull() },
                 )
                 val shares = platform.networkShares
-                if (shares != null && (addingSmb || editingSmb != null)) {
+                smbDialog?.let { dialog ->
+                    if (shares == null) return@let
                     SmbServerDialog(
-                        initial = editingSmb,
+                        initial = (dialog as? SmbDialog.Edit)?.server,
                         shares = shares,
-                        onDismiss = { addingSmb = false; editingSmb = null },
+                        onDismiss = { smbDialog = null },
                         onSaved = { server ->
-                            val isNew = addingSmb
-                            addingSmb = false
-                            editingSmb = null
+                            smbDialog = null
+                            val isNew = dialog == SmbDialog.Add
                             if (isNew) stack += Route.SmbFolder(server.id, server.path)
                             toast(if (isNew) "「${server.name}」を追加しました" else "保存しました")
                         },
                         onDeleted = { server ->
-                            editingSmb = null
+                            smbDialog = null
                             stack.removeAll { it is Route.SmbFolder && it.serverId == server.id }
                             toast("「${server.name}」を削除しました")
                         },
                     )
                 }
-
             }
         }
     }
+}
+
+/** プレイリスト・アルバムを開いているときの上部バーのボタン（ピン止めとメニュー）。全曲に対する操作は [withFullSongs] で全曲を揃えてから行う。 */
+@Composable
+private fun CollectionActions(
+    pinned: Boolean,
+    onTogglePin: () -> Unit,
+    canDownload: Boolean,
+    withFullSongs: ((List<Song>) -> Unit) -> Unit,
+) {
+    val songActions = LocalSongActions.current
+    IconButton(onClick = onTogglePin) {
+        Icon(
+            if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+            contentDescription = "ピン止め",
+            tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+    CollectionMenuButton(
+        onPlayNext = { withFullSongs(songActions::playNext) },
+        onAddToQueue = { withFullSongs(songActions::addToQueue) },
+        onAddToQueueShuffled = { withFullSongs { songActions.addToQueue(it.shuffled()) } },
+        onDownloadAll = if (canDownload) ({ withFullSongs(songActions::download) }) else null,
+        onAddToPlaylist = { withFullSongs(songActions::addToPlaylist) },
+    )
 }
 
 /** 上部バーに出す画面の題名。 */

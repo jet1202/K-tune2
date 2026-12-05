@@ -18,6 +18,7 @@ import com.hierynomus.smbj.share.File
 import com.ktune.shared.network.NetworkShares
 import com.ktune.shared.network.SmbEntry
 import com.ktune.shared.network.SmbServer
+import com.ktune.shared.util.decodeOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,20 +61,19 @@ class SmbShares(context: Context) : NetworkShares {
         if (password != null) {
             prefs.edit().putString(KEY_PASSWORD + server.id, if (password.isEmpty()) "" else secrets.encrypt(password)).apply()
         }
-        val list = _servers.value.filterNot { it.id == server.id } + server
-        _servers.value = list
-        prefs.edit().putString(KEY_SERVERS, json.encodeToString(ListSerializer(SmbServer.serializer()), list)).apply()
+        saveServers(_servers.value.filterNot { it.id == server.id } + server)
         close(server.id)
     }
 
     override fun remove(id: String) {
-        val list = _servers.value.filterNot { it.id == id }
-        _servers.value = list
-        prefs.edit()
-            .putString(KEY_SERVERS, json.encodeToString(ListSerializer(SmbServer.serializer()), list))
-            .remove(KEY_PASSWORD + id)
-            .apply()
+        saveServers(_servers.value.filterNot { it.id == id })
+        prefs.edit().remove(KEY_PASSWORD + id).apply()
         close(id)
+    }
+
+    private fun saveServers(list: List<SmbServer>) {
+        _servers.value = list
+        prefs.edit().putString(KEY_SERVERS, json.encodeToString(ListSerializer(SmbServer.serializer()), list)).apply()
     }
 
     override suspend fun test(server: SmbServer, password: String?) = withContext(Dispatchers.IO) {
@@ -88,7 +88,7 @@ class SmbShares(context: Context) : NetworkShares {
     }
 
     override suspend fun list(serverId: String, path: String): List<SmbEntry> = withContext(Dispatchers.IO) {
-        withShare(serverId) { share ->
+        withShareBlocking(serverId) { share ->
             share.list(toSmbPath(path))
                 .filter { it.fileName != "." && it.fileName != ".." }
                 .filterNot { it.fileAttributes and FileAttributes.FILE_ATTRIBUTE_HIDDEN.value != 0L }
@@ -117,8 +117,6 @@ class SmbShares(context: Context) : NetworkShares {
     }
 
     fun server(id: String): SmbServer? = _servers.value.firstOrNull { it.id == id }
-
-    private suspend fun <T> withShare(serverId: String, block: (DiskShare) -> T): T = withShareBlocking(serverId, block)
 
     /** つないだ共有で処理する。切れていたら1回だけつなぎ直す。 */
     @Synchronized
@@ -165,9 +163,7 @@ class SmbShares(context: Context) : NetworkShares {
         prefs.getString(KEY_PASSWORD + serverId, null)?.takeIf { it.isNotEmpty() }?.let { runCatching { secrets.decrypt(it) }.getOrNull() }.orEmpty()
 
     private fun load(): List<SmbServer> =
-        prefs.getString(KEY_SERVERS, null)?.let {
-            runCatching { json.decodeFromString(ListSerializer(SmbServer.serializer()), it) }.getOrNull()
-        }.orEmpty()
+        json.decodeOrNull(ListSerializer(SmbServer.serializer()), prefs.getString(KEY_SERVERS, null)).orEmpty()
 
     private fun toSmbPath(path: String) = path.trim('/').replace('/', '\\')
 

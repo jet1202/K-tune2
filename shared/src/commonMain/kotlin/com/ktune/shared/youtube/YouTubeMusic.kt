@@ -1,19 +1,21 @@
 package com.ktune.shared.youtube
 
+import com.ktune.shared.lyrics.KuGouLyrics
+import com.ktune.shared.lyrics.LrcLib
+import com.ktune.shared.lyrics.LrcRedLyrics
+import com.ktune.shared.lyrics.Lyrics
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.AuthSession
 import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.CommentPage
-import com.ktune.shared.lyrics.KuGouLyrics
-import com.ktune.shared.lyrics.LrcLib
-import com.ktune.shared.model.SongText
-import com.ktune.shared.lyrics.LrcRedLyrics
-import com.ktune.shared.lyrics.Lyrics
 import com.ktune.shared.model.HomeSection
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.model.Song
+import com.ktune.shared.model.SongText
 import com.ktune.shared.network.createHttpClient
+import com.ktune.shared.settings.SourceIds
+import com.ktune.shared.settings.StreamQuality
 import com.ktune.shared.util.LruCache
 import com.ktune.shared.util.runCatchingCancellable
 import com.metrolist.innertubex.InnerTube
@@ -21,8 +23,6 @@ import com.metrolist.innertubex.cipher.PlayerConfigRepository
 import com.metrolist.innertubex.cipher.RemotePlayerConfigStore
 import com.metrolist.innertubex.cipher.YouTubeCipherService
 import com.metrolist.innertubex.extraction.AudioQuality
-import com.ktune.shared.settings.SourceIds
-import com.ktune.shared.settings.StreamQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
@@ -40,13 +40,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 
 /**
@@ -315,8 +316,9 @@ class YouTubeMusic(
                     sourceId = source.id,
                     sourceLabel = source.label,
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
                 failures += source.label
             }
         }

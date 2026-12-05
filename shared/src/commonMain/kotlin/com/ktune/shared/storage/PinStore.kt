@@ -2,10 +2,12 @@ package com.ktune.shared.storage
 
 import com.ktune.shared.model.CollectionKind
 import com.ktune.shared.model.MusicItem
+import com.ktune.shared.util.decodeOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 @Serializable
@@ -35,10 +37,8 @@ class PinStore(private val store: KeyValueStore) {
     }
 
     private fun load(): List<MusicItem.CollectionItem> =
-        runCatching {
-            json.decodeFromString<List<PinnedEntry>>(store.getString(KEY) ?: return emptyList())
-                .map { MusicItem.CollectionItem(it.browseId, it.title, it.subtitle, it.thumbnailUrl, it.kind) }
-        }.getOrDefault(emptyList())
+        json.decodeOrNull(ListSerializer(PinnedEntry.serializer()), store.getString(KEY)).orEmpty()
+            .map { MusicItem.CollectionItem(it.browseId, it.title, it.subtitle, it.thumbnailUrl, it.kind) }
 
     private companion object {
         const val KEY = "pinned_collections"

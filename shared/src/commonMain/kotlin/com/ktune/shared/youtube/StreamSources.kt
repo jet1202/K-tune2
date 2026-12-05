@@ -4,13 +4,13 @@ import com.ktune.shared.AppInfo
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.model.Song
 import com.ktune.shared.model.SongText
-import com.ktune.shared.util.doubleOrNull
-import com.ktune.shared.util.longOrNull
-import com.ktune.shared.util.stringOrNull
 import com.ktune.shared.settings.Settings
 import com.ktune.shared.settings.SongAddon
 import com.ktune.shared.settings.SourceIds
 import com.ktune.shared.settings.songSourceOrder
+import com.ktune.shared.util.doubleOrNull
+import com.ktune.shared.util.longOrNull
+import com.ktune.shared.util.stringOrNull
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet

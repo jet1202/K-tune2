@@ -1,10 +1,12 @@
 package com.ktune.shared.storage
 
 import com.ktune.shared.model.Song
+import com.ktune.shared.util.decodeOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlin.time.Clock
 
@@ -67,7 +69,7 @@ class LocalPlaylistStore(private val store: KeyValueStore) {
     }
 
     private fun load(): List<LocalPlaylist> =
-        runCatching { json.decodeFromString<List<LocalPlaylist>>(store.getString(KEY) ?: return emptyList()) }.getOrDefault(emptyList())
+        json.decodeOrNull(ListSerializer(LocalPlaylist.serializer()), store.getString(KEY)).orEmpty()
 
     private companion object {
         const val KEY = "local_playlists"

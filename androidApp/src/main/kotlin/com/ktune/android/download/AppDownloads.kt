@@ -13,13 +13,14 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Requirements
 import com.ktune.android.playback.YouTubeDataSource
 import com.ktune.android.playback.songUri
-import com.ktune.shared.network.SmbSongs
 import com.ktune.shared.download.DownloadEntry
 import com.ktune.shared.download.DownloadStatus
 import com.ktune.shared.download.Downloads
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.model.Song
+import com.ktune.shared.network.SmbSongs
 import com.ktune.shared.settings.AppSettings
+import com.ktune.shared.util.decodeOrNull
 import com.ktune.shared.youtube.YouTubeMusic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,7 +100,7 @@ class AppDownloads(
 
     /** ダウンロードしたときの音源の情報。 */
     fun storedStream(videoId: String): ResolvedStream? =
-        prefs.getString(videoId, null)?.let { runCatching { json.decodeFromString(ResolvedStream.serializer(), it) }.getOrNull() }
+        json.decodeOrNull(ResolvedStream.serializer(), prefs.getString(videoId, null))
 
     private fun saveStream(stream: ResolvedStream) {
         // 再生URLは期限切れになるので保存しない
@@ -166,7 +167,7 @@ class AppDownloads(
     }
 
     private fun songOf(download: Download): Song? = songs[download.request.id]
-        ?: runCatching { json.decodeFromString(Song.serializer(), download.request.data.decodeToString()) }.getOrNull()
+        ?: json.decodeOrNull(Song.serializer(), download.request.data.decodeToString())
             ?.also { songs[download.request.id] = it }
 
     /** ダウンロード中は、1秒ごとに進み具合を更新する（DownloadManager は進み具合を知らせてくれないため）。 */

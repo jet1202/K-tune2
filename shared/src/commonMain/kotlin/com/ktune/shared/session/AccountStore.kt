@@ -3,6 +3,7 @@ package com.ktune.shared.session
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.AuthSession
 import com.ktune.shared.storage.KeyValueStore
+import com.ktune.shared.util.decodeOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,7 +90,7 @@ class AccountStore(private val store: KeyValueStore, legacySession: AuthSession?
 
     private fun load(): List<SavedAccount> =
         store.getString(KEY_ACCOUNTS)?.let {
-            runCatching { json.decodeFromString(ListSerializer(SavedAccount.serializer()), it) }.getOrNull()
+            json.decodeOrNull(ListSerializer(SavedAccount.serializer()), it)
         }.orEmpty()
 
     private companion object {
