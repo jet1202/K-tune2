@@ -7,6 +7,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.ktune.shared.model.Song
+import com.ktune.shared.model.SongText
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.player.PlayerState
@@ -126,6 +127,8 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
 
     override fun skipToIndex(index: Int) = withController {
         if (index in 0 until mediaItemCount) {
+            // 前回のキューを戻した直後は、まだ再生の準備をしていない
+            if (playbackState == Player.STATE_IDLE) prepare()
             seekTo(index, 0L)
             play()
         }
@@ -194,12 +197,15 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
             queue = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
             queueChanged = false
         }
+        val current = c.currentMediaItem?.toSong()
         _state.value = PlayerState(
-            current = c.currentMediaItem?.toSong(),
+            current = current,
             isPlaying = c.isPlaying,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
             positionMs = c.currentPosition.coerceAtLeast(0),
-            durationMs = c.duration.takeIf { it > 0 } ?: 0,
+            // 前回のキューを戻した直後など、まだ読み込んでいない曲は一覧の長さを出す
+            durationMs = c.duration.takeIf { it > 0 }
+                ?: SongText.parseDurationSec(current?.durationText)?.let { it * 1000L } ?: 0,
             hasNext = c.hasNextMediaItem(),
             hasPrevious = c.hasPreviousMediaItem(),
             queue = queue,

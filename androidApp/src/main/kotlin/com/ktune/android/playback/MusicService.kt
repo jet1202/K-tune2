@@ -25,11 +25,13 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.ktune.android.KtuneApplication
 import com.ktune.android.MainActivity
+import com.ktune.android.session.PrefsKeyValueStore
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.network.SmbSongs
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.Normalization
 import com.ktune.shared.player.PlaybackDetails
+import com.ktune.shared.player.QueueStore
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.util.runCatchingCancellable
 import com.ktune.shared.youtube.YouTubeMusic
@@ -50,6 +52,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 @UnstableApi
 class MusicService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var queuePersistence: QueuePersistence? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
@@ -148,6 +151,11 @@ class MusicService : MediaSessionService() {
             }
         }
         player.addListener(Autoplay(player, youTube, app.settings, scope))
+        // 前回アプリを閉じたときのキューを戻し、これからの変更を保存する
+        queuePersistence = QueuePersistence(player, QueueStore(PrefsKeyValueStore(this, "playback")), scope).also {
+            it.restore()
+            player.addListener(it)
+        }
 
         val openApp = PendingIntent.getActivity(
             this,
@@ -171,6 +179,8 @@ class MusicService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        queuePersistence?.saveNow()
+        queuePersistence = null
         session?.run {
             player.release()
             release()
