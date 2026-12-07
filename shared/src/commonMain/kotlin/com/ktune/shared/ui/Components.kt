@@ -2,6 +2,7 @@ package com.ktune.shared.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,27 +126,39 @@ fun SongRow(
 @Composable
 fun ItemCard(item: MusicItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val isArtist = (item as? MusicItem.CollectionItem)?.kind == CollectionKind.Artist
-    Column(modifier = modifier.width(140.dp).clickable(onClick = onClick).padding(4.dp)) {
+    val song = (item as? MusicItem.SongItem)?.song
+    // 曲は長押しか右下のボタンで、次に再生・キューに追加などのメニューを開く
+    val menuOpen = remember { mutableStateOf(false) }
+    val click = if (song != null) Modifier.combinedClickable(onLongClick = { menuOpen.value = true }, onClick = onClick)
+    else Modifier.clickable(onClick = onClick)
+    Column(modifier = modifier.width(140.dp).then(click).padding(4.dp)) {
         Artwork(
             item.thumbnailUrl,
             132.dp,
             shape = if (isArtist) RoundedCornerShape(66.dp) else RoundedCornerShape(10.dp),
         )
         Spacer(Modifier.size(6.dp))
-        Text(
-            item.title,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            item.subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    item.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    item.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (song != null) {
+                Box(Modifier.offset(x = 8.dp, y = (-8).dp)) { SongMenuButton(song, menuState = menuOpen) }
+            }
+        }
     }
 }
 

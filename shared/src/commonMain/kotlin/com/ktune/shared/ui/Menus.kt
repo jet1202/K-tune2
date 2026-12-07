@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,11 +57,15 @@ val LocalSongActions = staticCompositionLocalOf<SongActions> {
 /** 曲IDごとのダウンロードの状態。ダウンロードに対応していない環境では null。 */
 val LocalDownloadStates = compositionLocalOf<Map<String, DownloadEntry>?> { null }
 
-/** 曲の右側のケバブボタン。 */
+/** 曲の右側のケバブボタン。[menuState] を渡すと、長押しなどボタン以外からもメニューを開ける。 */
 @Composable
-fun SongMenuButton(song: Song, onRemoveFromPlaylist: (() -> Unit)? = null) {
+fun SongMenuButton(
+    song: Song,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
+    menuState: MutableState<Boolean> = remember { mutableStateOf(false) },
+) {
     val actions = LocalSongActions.current
-    var open by remember { mutableStateOf(false) }
+    var open by menuState
     IconButton(onClick = { open = true }) {
         Icon(Icons.Default.MoreVert, contentDescription = "メニュー")
     }
