@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.lyrics.Lyrics
 import com.ktune.shared.model.Comment
 import com.ktune.shared.model.CommentPage
@@ -65,11 +66,11 @@ internal fun LyricsPanel(
     val (state, retry) = rememberLoad(song.videoId) { load(song) }
     when (state) {
         Load.Loading -> CircularProgressIndicator()
-        is Load.Failed -> CenterMessage("歌詞を読み込めませんでした", retry)
+        is Load.Failed -> CenterMessage(tr("歌詞を読み込めませんでした", "Couldn't load lyrics"), retry)
         is Load.Ready -> {
             val lyrics = state.value
             if (lyrics == null || lyrics.isBlank) {
-                CenterMessage("この曲の歌詞は見つかりませんでした")
+                CenterMessage(tr("この曲の歌詞は見つかりませんでした", "No lyrics found for this song"))
             } else {
                 LyricsList(lyrics, positionMs, onSeek)
             }
@@ -135,7 +136,7 @@ private fun LyricsList(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit)
             val uriHandler = LocalUriHandler.current
             val url = lyrics.sourceUrl
             Text(
-                "歌詞の提供: ${lyrics.source}" + if (!lyrics.synced) "（再生位置には合わせられません）" else "",
+                tr("歌詞の提供: ${lyrics.source}", "Lyrics provided by ${lyrics.source}") + if (!lyrics.synced) tr("（再生位置には合わせられません）", " (can't follow playback)") else "",
                 style = MaterialTheme.typography.labelSmall.let {
                     if (url != null) it.copy(textDecoration = TextDecoration.Underline) else it
                 },
@@ -174,7 +175,7 @@ internal fun CommentsPanel(
                 continuation = page.continuation
                 countText = page.countText
             }
-            .onFailure { error = it.message ?: "読み込めませんでした" }
+            .onFailure { error = it.message ?: tr("読み込めませんでした", "Couldn't load") }
         loading = false
     }
 
@@ -207,8 +208,8 @@ internal fun CommentsPanel(
 
     when {
         comments.isEmpty() && loading -> CircularProgressIndicator()
-        comments.isEmpty() && error != null -> CenterMessage("コメントを読み込めませんでした") { attempt++ }
-        comments.isEmpty() -> CenterMessage("コメントはありません（オフになっているか、まだ投稿がありません）")
+        comments.isEmpty() && error != null -> CenterMessage(tr("コメントを読み込めませんでした", "Couldn't load comments")) { attempt++ }
+        comments.isEmpty() -> CenterMessage(tr("コメントはありません（オフになっているか、まだ投稿がありません）", "No comments (they're turned off, or nobody has commented yet)"))
         else -> LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -246,7 +247,7 @@ private fun CommentRow(comment: Comment) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.PushPin, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(4.dp))
-                    Text("固定されたコメント", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("固定されたコメント", "Pinned comment"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Text(
@@ -266,7 +267,7 @@ private fun CommentRow(comment: Comment) {
                         Spacer(Modifier.width(16.dp))
                     }
                     comment.replyCount?.let {
-                        Text("返信 $it 件", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("返信 $it 件", "$it replies"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -278,6 +279,6 @@ private fun CommentRow(comment: Comment) {
 private fun CenterMessage(text: String, onRetry: (() -> Unit)? = null) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        if (onRetry != null) TextButton(onClick = onRetry) { Text("再読み込み") }
+        if (onRetry != null) TextButton(onClick = onRetry) { Text(tr("再読み込み", "Reload")) }
     }
 }

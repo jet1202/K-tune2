@@ -1,5 +1,6 @@
 package com.ktune.shared.youtube
 
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.lyrics.LyricLine
 import com.ktune.shared.lyrics.Lyrics
 import com.ktune.shared.model.Comment
@@ -26,8 +27,8 @@ internal object ExtraParsers {
             synced = false,
             source = listOfNotNull("YouTube Music", footer).joinToString(" ・ "),
             details = listOfNotNull(
-                "取得元" to "YouTube Music",
-                footer?.let { "歌詞の提供" to it },
+                tr("取得元", "Source") to "YouTube Music",
+                footer?.let { tr("歌詞の提供", "Lyrics provided by") to it },
             ),
         )
     }

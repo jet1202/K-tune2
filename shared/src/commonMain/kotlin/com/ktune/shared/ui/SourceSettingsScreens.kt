@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.settings.Settings
 import com.ktune.shared.settings.SongAddon
 import com.ktune.shared.settings.SongAddonSpec
@@ -61,7 +62,7 @@ fun LyricsSourcesScreen(
     val order = settings.lyricsSourceOrder
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
-            SourcesIntro("上から順に歌詞を探します。オフにした取得元は使いません。歌詞を探すとき、取得元には再生中の曲の曲名・アーティスト名・長さを送ります。")
+            SourcesIntro(tr("上から順に歌詞を探します。オフにした取得元は使いません。歌詞を探すとき、取得元には再生中の曲の曲名・アーティスト名・長さを送ります。", "Lyrics are searched from top to bottom. Sources that are off aren't used. When searching, the song's title, artist and length are sent to the source."))
         }
         itemsIndexed(order, key = { _, e -> e.id }) { index, entry ->
             SourceRow(
@@ -74,11 +75,11 @@ fun LyricsSourcesScreen(
                 onMove = { delta -> onChange { it.copy(lyricsSources = it.lyricsSourceOrder.move(index, delta)) } },
             )
         }
-        item { SettingsHeader("選び方") }
+        item { SettingsHeader(tr("選び方", "Selection")) }
         item {
             SwitchRow(
-                "同期歌詞を優先",
-                summary = "オンにすると、上の取得元に同期していない歌詞しかないときは、下の取得元の同期歌詞（再生位置に合わせて流れる歌詞）を使います",
+                tr("同期歌詞を優先", "Prefer synced lyrics"),
+                summary = tr("オンにすると、上の取得元に同期していない歌詞しかないときは、下の取得元の同期歌詞（再生位置に合わせて流れる歌詞）を使います", "When on, if a higher source only has unsynced lyrics, synced lyrics (that follow playback) from a lower source are used instead"),
                 icon = Icons.Default.Lyrics,
                 checked = settings.preferSyncedLyrics,
                 onCheckedChange = { v -> onChange { it.copy(preferSyncedLyrics = v) } },
@@ -102,8 +103,8 @@ fun SongSourcesScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
             SourcesIntro(
-                "上から順に試し、取得できたものを再生します。オフにした取得元は使いません。" +
-                    "変更は次に読み込む曲から使われます（ダウンロード済みの曲は、ダウンロードしたときの音声のままです）。",
+                tr("上から順に試し、取得できたものを再生します。オフにした取得元は使いません。", "Sources are tried from top to bottom and the first that works is played. Sources that are off aren't used. ") +
+                    tr("変更は次に読み込む曲から使われます（ダウンロード済みの曲は、ダウンロードしたときの音声のままです）。", "Changes apply from the next song loaded (downloaded songs keep the audio they were downloaded with)."),
             )
         }
         itemsIndexed(order, key = { _, e -> e.id }) { index, entry ->
@@ -121,7 +122,7 @@ fun SongSourcesScreen(
             )
         }
         item {
-            SettingsRow("アドオンを追加", summary = "音声を返すサーバーの URL を登録します", icon = Icons.Default.Add, onClick = { adding = true })
+            SettingsRow(tr("アドオンを追加", "Add add-on"), summary = tr("音声を返すサーバーの URL を登録します", "Register the URL of a server that returns audio"), icon = Icons.Default.Add, onClick = { adding = true })
         }
     }
 
@@ -150,9 +151,9 @@ fun SongSourcesScreen(
     }
     deleting?.let { target ->
         ConfirmDialog(
-            title = "アドオンを削除",
-            text = "「${target.name}」を削除しますか？",
-            confirmLabel = "削除",
+            title = tr("アドオンを削除", "Delete add-on"),
+            text = tr("「${target.name}」を削除しますか？", "Delete \"${target.name}\"?"),
+            confirmLabel = tr("削除", "Delete"),
             onConfirm = {
                 onChange { s ->
                     s.copy(
@@ -209,15 +210,15 @@ private fun SourceRow(
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             if (onEdit != null || onDelete != null) {
                 Row {
-                    onEdit?.let { TextButton(onClick = it) { Icon(Icons.Default.Edit, null); Spacer(Modifier.width(4.dp)); Text("編集") } }
-                    onDelete?.let { TextButton(onClick = it) { Icon(Icons.Default.Delete, null); Spacer(Modifier.width(4.dp)); Text("削除") } }
+                    onEdit?.let { TextButton(onClick = it) { Icon(Icons.Default.Edit, null); Spacer(Modifier.width(4.dp)); Text(tr("編集", "Edit")) } }
+                    onDelete?.let { TextButton(onClick = it) { Icon(Icons.Default.Delete, null); Spacer(Modifier.width(4.dp)); Text(tr("削除", "Delete")) } }
                 }
             }
         }
         Switch(checked = enabled, onCheckedChange = onEnabled)
         Column {
-            IconButton(onClick = { onMove(-1) }, enabled = index > 0) { Icon(Icons.Default.KeyboardArrowUp, "上へ") }
-            IconButton(onClick = { onMove(1) }, enabled = index < count - 1) { Icon(Icons.Default.KeyboardArrowDown, "下へ") }
+            IconButton(onClick = { onMove(-1) }, enabled = index > 0) { Icon(Icons.Default.KeyboardArrowUp, tr("上へ", "Move up")) }
+            IconButton(onClick = { onMove(1) }, enabled = index < count - 1) { Icon(Icons.Default.KeyboardArrowDown, tr("下へ", "Move down")) }
         }
     }
 }
@@ -229,10 +230,10 @@ private fun AddonDialog(initial: SongAddon?, onDismiss: () -> Unit, onSave: (nam
     val urlOk = url.trim().let { it.startsWith("https://") || it.startsWith("http://") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "アドオンを追加" else "アドオンを編集") },
+        title = { Text(if (initial == null) tr("アドオンを追加", "Add add-on") else tr("アドオンを編集", "Edit add-on")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("名前") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, label = { Text(tr("名前", "Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     url,
                     { url = it },
@@ -245,7 +246,7 @@ private fun AddonDialog(initial: SongAddon?, onDismiss: () -> Unit, onSave: (nam
                 )
                 Text(SongAddonSpec.HELP, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    "登録したサーバーには、再生する曲の ID・曲名・アーティスト名などが送られます。信頼できるものだけを登録してください。",
+                    tr("登録したサーバーには、再生する曲の ID・曲名・アーティスト名などが送られます。信頼できるものだけを登録してください。", "The server receives the ID, title, artist and other details of songs you play. Only register servers you trust."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -253,11 +254,11 @@ private fun AddonDialog(initial: SongAddon?, onDismiss: () -> Unit, onSave: (nam
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(name.trim().ifBlank { "アドオン" }, url.trim()) },
+                onClick = { onSave(name.trim().ifBlank { tr("アドオン", "Add-on") }, url.trim()) },
                 enabled = urlOk,
-            ) { Text("保存") }
+            ) { Text(tr("保存", "Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("キャンセル", "Cancel")) } },
     )
 }
 

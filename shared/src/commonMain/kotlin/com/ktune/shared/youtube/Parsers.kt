@@ -1,5 +1,6 @@
 package com.ktune.shared.youtube
 
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.CollectionKind
 import com.ktune.shared.model.CollectionPage
@@ -40,7 +41,7 @@ internal object Parsers {
                 } else item
             }
             val items = listOfNotNull(top) + rest
-            if (items.isNotEmpty()) sections += HomeSection(card["header"]?.findFirst("title").text ?: "上位の検索結果", items)
+            if (items.isNotEmpty()) sections += HomeSection(card["header"]?.findFirst("title").text ?: tr("上位の検索結果", "Top result"), items)
         }
         // 種類ごとの棚（以前の形式）
         root.findAll("musicShelfRenderer").forEach { shelf ->
@@ -49,7 +50,7 @@ internal object Parsers {
         }
         // 1件ずつ並ぶ形式（2025年以降）
         val loose = root.findAll("itemSectionRenderer").flatMap { it["contents"].array.mapNotNull(::item) }
-        if (loose.isNotEmpty()) sections += HomeSection("検索結果", loose.distinctBy { it.key })
+        if (loose.isNotEmpty()) sections += HomeSection(tr("検索結果", "Results"), loose.distinctBy { it.key })
         return sections
     }
 

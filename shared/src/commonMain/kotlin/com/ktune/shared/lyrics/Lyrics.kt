@@ -1,6 +1,7 @@
 package com.ktune.shared.lyrics
 
 import com.ktune.shared.AppInfo
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.Song
 import com.ktune.shared.model.SongText
 import com.ktune.shared.util.doubleOrNull
@@ -125,12 +126,12 @@ class LrcLib(private val http: HttpClient) {
     private fun JsonObject.toLyrics(durationSec: Int?): Lyrics? {
         if (stringOrNull("instrumental") == "true") return null
         val details = buildList {
-            add("取得元" to "LRCLIB（lrclib.net）")
+            add(tr("取得元", "Source") to tr("LRCLIB（lrclib.net）", "LRCLIB (lrclib.net)"))
             val entry = listOfNotNull(stringOrNull("trackName"), stringOrNull("artistName")).joinToString(" / ")
-            if (entry.isNotBlank()) add("LRCLIB の登録" to entry)
-            stringOrNull("albumName")?.let { add("登録のアルバム" to it) }
-            doubleOrNull("duration")?.let { add("登録の長さ" to LyricsMatch.durationText(it.toInt(), durationSec)) }
-            doubleOrNull("id")?.let { add("LRCLIB の ID" to it.toLong().toString()) }
+            if (entry.isNotBlank()) add(tr("LRCLIB の登録", "LRCLIB entry") to entry)
+            stringOrNull("albumName")?.let { add(tr("登録のアルバム", "Listed album") to it) }
+            doubleOrNull("duration")?.let { add(tr("登録の長さ", "Listed length") to LyricsMatch.durationText(it.toInt(), durationSec)) }
+            doubleOrNull("id")?.let { add(tr("LRCLIB の ID", "LRCLIB ID") to it.toLong().toString()) }
         }
         stringOrNull("syncedLyrics")?.let { lrc ->
             val lines = LrcParser.parse(lrc)

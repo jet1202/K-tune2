@@ -1,9 +1,14 @@
 package com.ktune.shared.settings
 
+import com.ktune.shared.i18n.AppLanguage
+import com.ktune.shared.i18n.I18n
+import com.ktune.shared.i18n.Tr
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.VolumeLeveler
 import com.ktune.shared.storage.KeyValueStore
 import com.ktune.shared.util.decodeOrNull
+import com.ktune.shared.youtube.systemLocaleParts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,33 +18,43 @@ import kotlinx.serialization.json.Json
 
 /** 音源の音質。 */
 @Serializable
-enum class StreamQuality(val label: String, val description: String) {
-    High("高音質", "いちばん音質の良い音源"),
-    Auto("自動", "YouTube に任せる"),
-    Low("低音質", "通信量を節約"),
+enum class StreamQuality(private val labelTr: Tr, private val descriptionTr: Tr) {
+    High(Tr("高音質", "High"), Tr("いちばん音質の良い音源", "Best available audio")),
+    Auto(Tr("自動", "Auto"), Tr("YouTube に任せる", "Let YouTube decide")),
+    Low(Tr("低音質", "Low"), Tr("通信量を節約", "Save data")),
+    ;
+
+    val label: String get() = labelTr.text
+    val description: String get() = descriptionTr.text
 }
 
 /** 画面の明るさ。 */
 @Serializable
-enum class ThemeMode(val label: String) {
-    System("システムの設定に従う"),
-    Dark("ダーク"),
-    Light("ライト"),
+enum class ThemeMode(private val labelTr: Tr) {
+    System(Tr("システムの設定に従う", "Follow system")),
+    Dark(Tr("ダーク", "Dark")),
+    Light(Tr("ライト", "Light")),
+    ;
+
+    val label: String get() = labelTr.text
 }
 
 /** ハイライトやシークバーに使える色。暗い背景用と明るい背景用で少し濃さを変える。 */
 @Serializable
-enum class AccentColor(val label: String, val onDark: Long, val onLight: Long) {
-    Pink("ピンク", 0xFFFF5C7A, 0xFFD81B4A),
-    Red("レッド", 0xFFFF5252, 0xFFD32F2F),
-    Orange("オレンジ", 0xFFFF9E40, 0xFFE65100),
-    Yellow("イエロー", 0xFFFFD54F, 0xFFB28704),
-    Green("グリーン", 0xFF66D17A, 0xFF2E7D32),
-    Teal("ティール", 0xFF4DD0C4, 0xFF00796B),
-    Blue("ブルー", 0xFF64B5F6, 0xFF1565C0),
-    Indigo("インディゴ", 0xFF8C9EFF, 0xFF3949AB),
-    Purple("パープル", 0xFFC792EA, 0xFF7B1FA2),
-    Gray("グレー", 0xFFBDBDBD, 0xFF616161),
+enum class AccentColor(private val labelTr: Tr, val onDark: Long, val onLight: Long) {
+    Pink(Tr("ピンク", "Pink"), 0xFFFF5C7A, 0xFFD81B4A),
+    Red(Tr("レッド", "Red"), 0xFFFF5252, 0xFFD32F2F),
+    Orange(Tr("オレンジ", "Orange"), 0xFFFF9E40, 0xFFE65100),
+    Yellow(Tr("イエロー", "Yellow"), 0xFFFFD54F, 0xFFB28704),
+    Green(Tr("グリーン", "Green"), 0xFF66D17A, 0xFF2E7D32),
+    Teal(Tr("ティール", "Teal"), 0xFF4DD0C4, 0xFF00796B),
+    Blue(Tr("ブルー", "Blue"), 0xFF64B5F6, 0xFF1565C0),
+    Indigo(Tr("インディゴ", "Indigo"), 0xFF8C9EFF, 0xFF3949AB),
+    Purple(Tr("パープル", "Purple"), 0xFFC792EA, 0xFF7B1FA2),
+    Gray(Tr("グレー", "Gray"), 0xFFBDBDBD, 0xFF616161),
+    ;
+
+    val label: String get() = labelTr.text
 }
 
 /** アプリの設定。画面と再生サービスの両方から読む。 */
@@ -87,7 +102,13 @@ data class Settings(
     val checkUpdates: Boolean = true,
     /** 「この版は通知しない」を選んだバージョン（例：v0.10.2）。 */
     val skippedUpdate: String? = null,
+    /** 表示言語。null なら端末の言語に合わせる（[appLanguage]）。 */
+    val language: AppLanguage? = null,
 )
+
+/** 実際に使う表示言語。選んでいなければ、端末の言語が日本語なら日本語、それ以外は英語。 */
+val Settings.appLanguage: AppLanguage
+    get() = language ?: AppLanguage.fromSystem(systemLocaleParts().first)
 
 /** 巻き戻し・早送りの秒数として選べる値。 */
 val SeekSecondsChoices = listOf(5, 10, 15, 30)
@@ -97,9 +118,14 @@ class AppSettings(private val store: KeyValueStore) {
     private val _state = MutableStateFlow(load())
     val state: StateFlow<Settings> = _state.asStateFlow()
 
+    init {
+        applyLanguage()
+    }
+
     /** 設定を変えて保存する。 */
     fun update(transform: (Settings) -> Settings) {
         _state.update(transform)
+        applyLanguage()
         store.putString(KEY, json.encodeToString(Settings.serializer(), _state.value))
     }
 
@@ -109,6 +135,12 @@ class AppSettings(private val store: KeyValueStore) {
      */
     fun preview(transform: (Settings) -> Settings) {
         _state.update(transform)
+        applyLanguage()
+    }
+
+    /** 画面の文字の言語を、設定に合わせる。 */
+    private fun applyLanguage() {
+        I18n.language = _state.value.appLanguage
     }
 
     fun setEndAction(action: EndAction) = update { it.copy(endAction = action) }

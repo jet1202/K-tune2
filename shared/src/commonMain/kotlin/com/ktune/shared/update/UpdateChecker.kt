@@ -28,7 +28,7 @@ data class AppUpdate(
  * K-tune2 はプレリリースとして公開することが多いので、プレリリースも対象にする。
  */
 object UpdateChecker {
-    private const val RELEASES_API = "https://api.github.com/repos/jet1202/K-tune2/releases?per_page=20"
+    private const val RELEASES_API = "https://api.github.com/repos/virtual-ict-lab/K-tune2/releases?per_page=20"
 
     @Serializable
     internal data class Release(

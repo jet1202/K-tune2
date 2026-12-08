@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
 import com.hierynomus.smbj.share.File
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.network.SmbSongs
 import java.io.IOException
 
@@ -24,16 +25,16 @@ class SmbDataSource(private val shares: SmbShares) : BaseDataSource(/* isNetwork
     override fun open(dataSpec: DataSpec): Long {
         uri = dataSpec.uri
         transferInitializing(dataSpec)
-        val (serverId, path) = parse(dataSpec.uri) ?: throw IOException("共有フォルダの曲の場所が読めません: ${dataSpec.uri}")
+        val (serverId, path) = parse(dataSpec.uri) ?: throw IOException(tr("共有フォルダの曲の場所が読めません: ${dataSpec.uri}", "Can't read the shared folder song location: ${dataSpec.uri}"))
         val f = try {
             shares.openFile(serverId, path)
         } catch (e: Exception) {
-            throw IOException("共有フォルダのファイルを開けませんでした: ${e.message}", e)
+            throw IOException(tr("共有フォルダのファイルを開けませんでした: ${e.message}", "Couldn't open the shared folder file: ${e.message}"), e)
         }
         file = f
         val size = f.fileInformation.standardInformation.endOfFile
         position = dataSpec.position
-        if (position > size) throw IOException("読み込み位置がファイルの外です")
+        if (position > size) throw IOException(tr("読み込み位置がファイルの外です", "Read position is outside the file"))
         remaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.length else size - position
         opened = true
         transferStarted(dataSpec)
@@ -45,9 +46,9 @@ class SmbDataSource(private val shares: SmbShares) : BaseDataSource(/* isNetwork
         if (remaining <= 0) return C.RESULT_END_OF_INPUT
         val toRead = minOf(length.toLong(), remaining, MAX_READ).toInt()
         val read = try {
-            (file ?: throw IOException("開く前に読もうとしました")).read(buffer, position, offset, toRead)
+            (file ?: throw IOException(tr("開く前に読もうとしました", "Tried to read before opening"))).read(buffer, position, offset, toRead)
         } catch (e: Exception) {
-            throw IOException("共有フォルダからの読み込みに失敗しました: ${e.message}", e)
+            throw IOException(tr("共有フォルダからの読み込みに失敗しました: ${e.message}", "Reading from the shared folder failed: ${e.message}"), e)
         }
         if (read <= 0) return C.RESULT_END_OF_INPUT
         position += read

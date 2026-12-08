@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.AuthSession
 import com.ktune.shared.session.WebLogin
 import kotlinx.serialization.json.Json
@@ -56,14 +57,14 @@ fun LoginScreen(onLoggedIn: (AuthSession) -> Unit, onCancel: () -> Unit) {
         if (finished) return
         val cookie = CookieManager.getInstance().getCookie(WebLogin.MUSIC_ORIGIN)
         if (cookie == null || !WebLogin.isLoggedInCookie(cookie)) {
-            message = "まだログインが完了していません"
+            message = tr("まだログインが完了していません", "You haven't finished logging in yet")
             return
         }
         view.evaluateJavascript(WebLogin.READ_CONFIG_JS) { raw ->
             if (finished) return@evaluateJavascript
             val session = WebLogin.session(cookie, unwrapJsResult(raw))
             if (session == null) {
-                message = "ログイン情報を読み取れませんでした。ページの読み込み後に「完了」を押してください"
+                message = tr("ログイン情報を読み取れませんでした。ページの読み込み後に「完了」を押してください", "Couldn't read the login. Press \"Done\" after the page has loaded")
                 return@evaluateJavascript
             }
             finished = true
@@ -78,13 +79,13 @@ fun LoginScreen(onLoggedIn: (AuthSession) -> Unit, onCancel: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("YouTube Music にログイン") },
+                title = { Text(tr("YouTube Music にログイン", "Log in to YouTube Music")) },
                 navigationIcon = {
-                    IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") }
+                    IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("戻る", "Back")) }
                 },
                 actions = {
                     if (onMusicPage) {
-                        TextButton(onClick = { webView?.let(::tryExtract) }) { Text("完了") }
+                        TextButton(onClick = { webView?.let(::tryExtract) }) { Text(tr("完了", "Done")) }
                     }
                 },
             )

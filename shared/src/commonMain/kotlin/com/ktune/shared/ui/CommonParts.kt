@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ktune.shared.i18n.tr
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 
 /** 曲一覧の上の「再生」「シャッフル」ボタン。 */
@@ -46,12 +47,12 @@ fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modi
         Button(onClick = onPlay, enabled = enabled) {
             Icon(Icons.Default.PlayArrow, contentDescription = null)
             Spacer(Modifier.size(4.dp))
-            Text("再生")
+            Text(tr("再生", "Play"))
         }
         FilledTonalButton(onClick = onShuffle, enabled = enabled) {
             Icon(Icons.Default.Shuffle, contentDescription = null)
             Spacer(Modifier.size(4.dp))
-            Text("シャッフル")
+            Text(tr("シャッフル", "Shuffle"))
         }
     }
 }
@@ -115,7 +116,7 @@ fun ReorderableCollectionItemScope.DragHandle(
 ) {
     Icon(
         Icons.Default.DragHandle,
-        contentDescription = "並べ替え",
+        contentDescription = tr("並べ替え", "Reorder"),
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.draggableHandle(onDragStarted = { onDragStarted() }, onDragStopped = onDragStopped).then(modifier),
     )

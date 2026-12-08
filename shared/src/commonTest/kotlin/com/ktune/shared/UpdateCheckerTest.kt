@@ -9,11 +9,11 @@ import kotlin.test.assertTrue
 class UpdateCheckerTest {
     private val releases = """
         [
-          {"tag_name":"v0.11.0","html_url":"https://github.com/jet1202/K-tune2/releases/tag/v0.11.0","body":"下書き","draft":true},
-          {"tag_name":"v0.10.2","html_url":"https://github.com/jet1202/K-tune2/releases/tag/v0.10.2","body":" ## 変更\n- いろいろ ","draft":false,"prerelease":true},
-          {"tag_name":"v0.10.1","html_url":"https://github.com/jet1202/K-tune2/releases/tag/v0.10.1","body":"","draft":false},
+          {"tag_name":"v0.11.0","html_url":"https://github.com/virtual-ict-lab/K-tune2/releases/tag/v0.11.0","body":"下書き","draft":true},
+          {"tag_name":"v0.10.2","html_url":"https://github.com/virtual-ict-lab/K-tune2/releases/tag/v0.10.2","body":" ## 変更\n- いろいろ ","draft":false,"prerelease":true},
+          {"tag_name":"v0.10.1","html_url":"https://github.com/virtual-ict-lab/K-tune2/releases/tag/v0.10.1","body":"","draft":false},
           {"tag_name":"test-build","html_url":"x","draft":false},
-          {"tag_name":"v0.9.2","html_url":"https://github.com/jet1202/K-tune2/releases/tag/v0.9.2","draft":false}
+          {"tag_name":"v0.9.2","html_url":"https://github.com/virtual-ict-lab/K-tune2/releases/tag/v0.9.2","draft":false}
         ]
     """.trimIndent()
 
@@ -21,7 +21,7 @@ class UpdateCheckerTest {
     fun findsNewestPublishedRelease() {
         val update = UpdateChecker.newerRelease("0.10.1", releases)!!
         assertEquals("v0.10.2", update.tag) // 下書きと、番号でないタグは無視する
-        assertEquals("https://github.com/jet1202/K-tune2/releases/tag/v0.10.2", update.url)
+        assertEquals("https://github.com/virtual-ict-lab/K-tune2/releases/tag/v0.10.2", update.url)
         assertEquals("## 変更\n- いろいろ", update.notes)
     }
 

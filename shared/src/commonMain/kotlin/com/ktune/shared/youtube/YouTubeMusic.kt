@@ -1,5 +1,6 @@
 package com.ktune.shared.youtube
 
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.lyrics.KuGouLyrics
 import com.ktune.shared.lyrics.LrcLib
 import com.ktune.shared.lyrics.LrcRedLyrics
@@ -80,6 +81,11 @@ class YouTubeMusic(
 
     // ---------- ログイン ----------
 
+    /** YouTube Music から届く文字（ホームの見出しなど）の言語を変える。地域は端末の設定のまま。 */
+    fun setLanguage(code: String) {
+        innerTube.locale = youTubeLocaleOf(code, systemLocaleParts().second)
+    }
+
     fun applySession(session: AuthSession?) {
         innerTube.cookie = session?.cookie
         innerTube.visitorData = session?.visitorData
@@ -104,7 +110,7 @@ class YouTubeMusic(
         Parsers.home(innerTube.browse(client, browseId = "FEmusic_home", setLogin = isLoggedIn).json())
 
     suspend fun libraryPlaylists(): List<MusicItem.CollectionItem> {
-        check(isLoggedIn) { "ログインが必要です" }
+        check(isLoggedIn) { tr("ログインが必要です", "You need to log in") }
         val first = innerTube.browse(client, browseId = "FEmusic_liked_playlists", setLogin = true).json()
         val items = Parsers.libraryPlaylists(first).toMutableList()
         var token = Parsers.continuation(first)
@@ -282,7 +288,7 @@ class YouTubeMusic(
 
     /** 取得元を順番に試す。 */
     private suspend fun resolveFromSources(videoId: String, quality: StreamQuality, sources: List<StreamSource>): ResolvedStream {
-        if (sources.isEmpty()) error("曲の取得元がすべてオフになっています（設定 → 曲の取得元）")
+        if (sources.isEmpty()) error(tr("曲の取得元がすべてオフになっています（設定 → 曲の取得元）", "All song sources are turned off (Settings → Song sources)"))
         val hint = streamMutex.withLock { songHints[videoId] }
         var original: Result<YouTubeAudio>? = null
         suspend fun original(): YouTubeAudio =
@@ -298,16 +304,16 @@ class YouTubeMusic(
                             base.stream
                         } else {
                             // 曲そのものが求める版でなければ、同じ曲の音源版・MV版を探す
-                            val info = hint ?: base?.asSong(videoId) ?: error("曲の情報がありません")
-                            val otherId = findVersion(info, wantSong) ?: error("見つかりませんでした")
+                            val info = hint ?: base?.asSong(videoId) ?: error(tr("曲の情報がありません", "No song details"))
+                            val otherId = findVersion(info, wantSong) ?: error(tr("見つかりませんでした", "Not found"))
                             val other = extractYouTube(otherId, quality)
-                            if (!other.isSong(wantSong)) error("見つかりませんでした")
+                            if (!other.isSong(wantSong)) error(tr("見つかりませんでした", "Not found"))
                             other.stream.copy(videoId = videoId, sourceVideoId = otherId)
                         }
                     }
                     is StreamSource.Addon -> {
                         val info = hint ?: runCatchingCancellable { original() }.getOrNull()?.asSong(videoId) ?: Song(videoId, "", "")
-                        addonClient.resolve(source, info) ?: error("見つかりませんでした")
+                        addonClient.resolve(source, info) ?: error(tr("見つかりませんでした", "Not found"))
                     }
                 }
                 return resolved.copy(
@@ -324,7 +330,7 @@ class YouTubeMusic(
         }
         // どれも駄目なら、元の動画の取得の失敗理由を伝える
         original?.exceptionOrNull()?.let { throw it }
-        error("どの取得元からも取得できませんでした（${failures.joinToString("、")}）")
+        error(tr("どの取得元からも取得できませんでした（${failures.joinToString("、")}）", "Couldn't get the song from any source (${failures.joinToString(", ")})"))
     }
 
     /** YouTube から取った音声と、その動画の種類（音源・MVなど）。 */
@@ -424,7 +430,7 @@ class YouTubeMusic(
                     StreamQuality.Auto -> AudioQuality.AUTO
                     StreamQuality.Low -> AudioQuality.LOW
                 },
-            ) ?: error("再生できるストリームが見つかりませんでした")
+            ) ?: error(tr("再生できるストリームが見つかりませんでした", "No playable stream found"))
 
             // SABR方式（独自の分割配信）はまだ未対応なので、別のクライアントで取り直す
             if (stream.sabrBootstrap != null || stream.audioUrl.isBlank()) {
@@ -449,7 +455,7 @@ class YouTubeMusic(
                 clientName = stream.clientName,
             ), meta?.musicVideoType, meta?.title, meta?.author, meta?.durationSeconds)
         }
-        error("対応している形式のストリームが見つかりませんでした")
+        error(tr("対応している形式のストリームが見つかりませんでした", "No stream in a supported format found"))
     }
 
     /** URLの期限切れ（HTTP 403など）のときに呼び、次回は取り直す。 */
@@ -471,7 +477,7 @@ class YouTubeMusic(
 
     private suspend fun HttpResponse.json(): JsonElement {
         val body = bodyAsText()
-        if (!status.isSuccess()) error("YouTube Music の通信に失敗しました (HTTP ${status.value})")
+        if (!status.isSuccess()) error(tr("YouTube Music の通信に失敗しました (HTTP ${status.value})", "Request to YouTube Music failed (HTTP ${status.value})"))
         return json.parseToJsonElement(body)
     }
 }

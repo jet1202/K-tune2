@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.Song
 import com.ktune.shared.storage.LocalPlaylist
 import com.ktune.shared.storage.LocalPlaylistStore
@@ -82,13 +83,13 @@ fun PlaylistNameDialog(
             OutlinedTextField(
                 value = field,
                 onValueChange = { field = it },
-                label = { Text("プレイリストの名前") },
+                label = { Text(tr("プレイリストの名前", "Playlist name")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
         },
         confirmButton = { TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("キャンセル", "Cancel")) } },
     )
 }
 
@@ -104,8 +105,8 @@ fun AddToPlaylistDialog(
     var creating by remember { mutableStateOf(playlists.isEmpty()) }
     if (creating) {
         PlaylistNameDialog(
-            title = "新しいプレイリスト",
-            confirmLabel = "作成して追加",
+            title = tr("新しいプレイリスト", "New playlist"),
+            confirmLabel = tr("作成して追加", "Create and add"),
             onConfirm = onCreate,
             onDismiss = { if (playlists.isEmpty()) onDismiss() else creating = false },
         )
@@ -113,7 +114,7 @@ fun AddToPlaylistDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (songCount == 1) "プレイリストに追加" else "${songCount}曲をプレイリストに追加") },
+        title = { Text(if (songCount == 1) tr("プレイリストに追加", "Add to playlist") else tr("${songCount}曲をプレイリストに追加", "Add to playlist")) },
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 item {
@@ -123,7 +124,7 @@ fun AddToPlaylistDialog(
                     ) {
                         Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(16.dp))
-                        Text("新しいプレイリスト", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
+                        Text(tr("新しいプレイリスト", "New playlist"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
                 items(playlists, key = { it.id }) { p ->
@@ -135,13 +136,13 @@ fun AddToPlaylistDialog(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${p.songs.size}曲", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("${p.songs.size}曲", "${p.songs.size} songs"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("キャンセル", "Cancel")) } },
     )
 }
 
@@ -174,7 +175,7 @@ fun PlaylistArtwork(playlist: LocalPlaylist, sizeDp: Int) {
 fun LocalPlaylistRow(playlist: LocalPlaylist, onClick: () -> Unit) {
     TwoLineRow(
         title = playlist.name,
-        subtitle = "プレイリスト・${playlist.songs.size}曲",
+        subtitle = tr("プレイリスト・${playlist.songs.size}曲", "Playlist · ${playlist.songs.size} songs"),
         onClick = onClick,
         artwork = { PlaylistArtwork(playlist, 56) },
     )
@@ -209,7 +210,7 @@ fun LocalPlaylistScreen(
                 Spacer(Modifier.height(12.dp))
                 Text(playlist.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Text(
-                    "アプリ内のプレイリスト・${songs.size}曲",
+                    tr("アプリ内のプレイリスト・${songs.size}曲", "In-app playlist · ${songs.size} songs"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -220,7 +221,7 @@ fun LocalPlaylistScreen(
         if (songs.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    "まだ曲がありません。曲のメニューから「プレイリストに追加」を選んでください。",
+                    tr("まだ曲がありません。曲のメニューから「プレイリストに追加」を選んでください。", "No songs yet. Choose \"Add to playlist\" from a song's menu."),
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -265,15 +266,15 @@ fun LocalPlaylistMenuButton(
     onDelete: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, contentDescription = "メニュー") }
+    IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, contentDescription = tr("メニュー", "Menu")) }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         if (hasSongs) {
-            MenuItem("次に再生", Icons.AutoMirrored.Filled.PlaylistPlay) { open = false; onPlayNext() }
-            MenuItem("再生キューに追加", Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; onAddToQueue() }
-            onDownloadAll?.let { download -> MenuItem("すべてダウンロード", Icons.Default.Download) { open = false; download() } }
+            MenuItem(tr("次に再生", "Play next"), Icons.AutoMirrored.Filled.PlaylistPlay) { open = false; onPlayNext() }
+            MenuItem(tr("再生キューに追加", "Add to queue"), Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; onAddToQueue() }
+            onDownloadAll?.let { download -> MenuItem(tr("すべてダウンロード", "Download all"), Icons.Default.Download) { open = false; download() } }
         }
-        MenuItem("名前を変更", Icons.Default.Edit) { open = false; onRename() }
-        MenuItem("プレイリストを削除", Icons.Default.Delete) { open = false; onDelete() }
+        MenuItem(tr("名前を変更", "Rename"), Icons.Default.Edit) { open = false; onRename() }
+        MenuItem(tr("プレイリストを削除", "Delete playlist"), Icons.Default.Delete) { open = false; onDelete() }
     }
 }
 
@@ -310,24 +311,24 @@ fun PlaylistDialogs(
                 state.adding = null
                 onMessage(
                     when {
-                        added == 0 -> "「${p.name}」にはすでに入っています"
-                        songs.size == 1 -> "「${p.name}」に追加しました"
-                        else -> "「${p.name}」に${added}曲を追加しました"
+                        added == 0 -> tr("「${p.name}」にはすでに入っています", "Already in \"${p.name}\"")
+                        songs.size == 1 -> tr("「${p.name}」に追加しました", "Added to \"${p.name}\"")
+                        else -> tr("「${p.name}」に${added}曲を追加しました", "Added ${added} songs to \"${p.name}\"")
                     },
                 )
             },
             onCreate = { name ->
                 store.create(name, songs)
                 state.adding = null
-                onMessage("プレイリスト「$name」を作成しました")
+                onMessage(tr("プレイリスト「$name」を作成しました", "Created playlist \"$name\""))
             },
             onDismiss = { state.adding = null },
         )
     }
     if (state.creating) {
         PlaylistNameDialog(
-            title = "新しいプレイリスト",
-            confirmLabel = "作成",
+            title = tr("新しいプレイリスト", "New playlist"),
+            confirmLabel = tr("作成", "Create"),
             onConfirm = { name ->
                 state.creating = false
                 onCreated(store.create(name))
@@ -337,8 +338,8 @@ fun PlaylistDialogs(
     }
     state.renaming?.let { id ->
         PlaylistNameDialog(
-            title = "名前を変更",
-            confirmLabel = "変更",
+            title = tr("名前を変更", "Rename"),
+            confirmLabel = tr("変更", "Rename"),
             initial = store.get(id)?.name.orEmpty(),
             onConfirm = { name -> store.rename(id, name); state.renaming = null },
             onDismiss = { state.renaming = null },
@@ -346,13 +347,13 @@ fun PlaylistDialogs(
     }
     state.deleting?.let { id ->
         ConfirmDialog(
-            title = "「${store.get(id)?.name.orEmpty()}」を削除しますか？",
-            text = "プレイリストを削除しても、ダウンロードした曲は消えません。",
-            confirmLabel = "削除",
+            title = tr("「${store.get(id)?.name.orEmpty()}」を削除しますか？", "Delete \"${store.get(id)?.name.orEmpty()}\"?"),
+            text = tr("プレイリストを削除しても、ダウンロードした曲は消えません。", "Deleting the playlist doesn't delete downloaded songs."),
+            confirmLabel = tr("削除", "Delete"),
             onConfirm = {
                 onDeleted(id)
                 store.delete(id)
-                onMessage("プレイリストを削除しました")
+                onMessage(tr("プレイリストを削除しました", "Playlist deleted"))
             },
             onDismiss = { state.deleting = null },
         )

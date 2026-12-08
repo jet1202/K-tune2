@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.update.AppUpdate
 
 /** 「新しいバージョンがあります」のお知らせ。 */
@@ -25,10 +26,10 @@ fun UpdateDialog(
     val uriHandler = LocalUriHandler.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("新しいバージョンがあります") },
+        title = { Text(tr("新しいバージョンがあります", "A new version is available")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("${update.tag} が公開されています（今のバージョンは $currentVersion）。")
+                Text(tr("${update.tag} が公開されています（今のバージョンは $currentVersion）。", "${update.tag} has been released (you have $currentVersion)."))
                 if (update.notes.isNotBlank()) {
                     Text(
                         plainNotes(update.notes),
@@ -43,11 +44,11 @@ fun UpdateDialog(
             TextButton(onClick = {
                 runCatching { uriHandler.openUri(update.url) }
                 onDismiss()
-            }) { Text("ダウンロード") }
+            }) { Text(tr("ダウンロード", "Download")) }
         },
         dismissButton = {
-            TextButton(onClick = onSkip) { Text("この版は通知しない") }
-            TextButton(onClick = onDismiss) { Text("あとで") }
+            TextButton(onClick = onSkip) { Text(tr("この版は通知しない", "Skip this version")) }
+            TextButton(onClick = onDismiss) { Text(tr("あとで", "Later")) }
         },
     )
 }

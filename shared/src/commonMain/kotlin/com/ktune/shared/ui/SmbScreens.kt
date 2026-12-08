@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.Song
 import com.ktune.shared.network.NetworkShares
 import com.ktune.shared.network.SmbServer
@@ -71,12 +72,12 @@ internal fun SmbServerRows(
                 subtitle = server.displayPath,
                 onClick = { onOpen(server) },
                 artwork = { IconTile(Icons.Default.Storage, MaterialTheme.colorScheme.secondaryContainer) },
-                trailing = { IconButton(onClick = { onEdit(server) }) { Icon(Icons.Default.Edit, "編集") } },
+                trailing = { IconButton(onClick = { onEdit(server) }) { Icon(Icons.Default.Edit, tr("編集", "Edit")) } },
             )
         }
         TwoLineRow(
-            title = "共有フォルダを追加",
-            subtitle = "NAS や Windows の共有フォルダ（SMB）",
+            title = tr("共有フォルダを追加", "Add shared folder"),
+            subtitle = tr("NAS や Windows の共有フォルダ（SMB）", "NAS or Windows shared folders (SMB)"),
             onClick = onAdd,
             titleColor = MaterialTheme.colorScheme.primary,
             artwork = { IconTile(Icons.Default.Add, MaterialTheme.colorScheme.surfaceVariant, tint = MaterialTheme.colorScheme.primary) },
@@ -159,7 +160,7 @@ internal fun SmbFolderScreen(
                 if (folders.isEmpty() && songs.isEmpty()) {
                     item {
                         Text(
-                            "このフォルダには、フォルダも再生できる曲もありません",
+                            tr("このフォルダには、フォルダも再生できる曲もありません", "This folder has no subfolders or playable songs"),
                             modifier = Modifier.fillMaxWidth().padding(32.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -214,39 +215,39 @@ internal fun SmbServerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "共有フォルダを追加" else "共有フォルダを編集") },
+        title = { Text(if (initial == null) tr("共有フォルダを追加", "Add shared folder") else tr("共有フォルダを編集", "Edit shared folder")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     address,
                     { address = it; testResult = null },
-                    label = { Text("場所") },
-                    placeholder = { Text("\\\\NAS\\Music または smb://192.168.1.10/Music") },
+                    label = { Text(tr("場所", "Location")) },
+                    placeholder = { Text(tr("\\\\NAS\\Music または smb://192.168.1.10/Music", "\\\\NAS\\Music or smb://192.168.1.10/Music")) },
                     singleLine = true,
                     isError = address.isNotBlank() && parsed == null,
-                    supportingText = { Text(if (address.isNotBlank() && parsed == null) "「\\\\サーバー名\\共有名」の形で入力してください" else "サーバー名（または IP アドレス）と共有名。続けてフォルダも指定できます") },
+                    supportingText = { Text(if (address.isNotBlank() && parsed == null) tr("「\\\\サーバー名\\共有名」の形で入力してください", "Enter it as \\\\server\\share") else tr("サーバー名（または IP アドレス）と共有名。続けてフォルダも指定できます", "Server name (or IP address) and share name, optionally followed by a folder")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(name, { name = it }, label = { Text("表示名（省略可）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, label = { Text(tr("表示名（省略可）", "Display name (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { guest = !guest; testResult = null }) {
                     Checkbox(checked = guest, onCheckedChange = { guest = it; testResult = null })
-                    Text("ゲスト（ユーザー名なし）で接続")
+                    Text(tr("ゲスト（ユーザー名なし）で接続", "Connect as guest (no username)"))
                 }
                 if (!guest) {
-                    OutlinedTextField(username, { username = it; testResult = null }, label = { Text("ユーザー名") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(username, { username = it; testResult = null }, label = { Text(tr("ユーザー名", "Username")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedSecureTextField(
                         state = passwordState,
-                        label = { Text("パスワード") },
-                        placeholder = { if (initial != null) Text("変更しないときは空のまま") },
+                        label = { Text(tr("パスワード", "Password")) },
+                        placeholder = { if (initial != null) Text(tr("変更しないときは空のまま", "Leave empty to keep the current one")) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(domain, { domain = it }, label = { Text("ドメイン（省略可）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(domain, { domain = it }, label = { Text(tr("ドメイン（省略可）", "Domain (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 OutlinedTextField(
                     port,
                     { port = it.filter(Char::isDigit).take(5); testResult = null },
-                    label = { Text("ポート") },
+                    label = { Text(tr("ポート", "Port")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
@@ -260,27 +261,27 @@ internal fun SmbServerDialog(
                             testResult = null
                             scope.launch {
                                 testResult = runCatchingCancellable { shares.test(server, passwordArg) }
-                                    .fold({ "接続できました" }, { "接続できませんでした：" + smbErrorMessage(it) })
+                                    .fold({ tr("接続できました", "Connected") }, { tr("接続できませんでした：", "Couldn't connect: ") + smbErrorMessage(it) })
                                 testing = false
                             }
                         },
-                    ) { Text("接続テスト") }
+                    ) { Text(tr("接続テスト", "Test connection")) }
                     if (testing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 }
                 testResult?.let {
                     Text(
                         it,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (it.startsWith("接続できました")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        color = if (it.startsWith(tr("接続できました", "Connected"))) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     )
                 }
                 Text(
-                    "パスワードは端末の中で暗号化して保存します。SMB2・SMB3 に対応しています（古い SMB1 だけの機器にはつながりません）。",
+                    tr("パスワードは端末の中で暗号化して保存します。SMB2・SMB3 に対応しています（古い SMB1 だけの機器にはつながりません）。", "Passwords are stored encrypted on this device. SMB2 and SMB3 are supported (devices that only speak the old SMB1 won't connect)."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (initial != null) {
-                    TextButton(onClick = { confirmDelete = true }) { Text("この共有フォルダを削除", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { confirmDelete = true }) { Text(tr("この共有フォルダを削除", "Remove this shared folder"), color = MaterialTheme.colorScheme.error) }
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -290,16 +291,16 @@ internal fun SmbServerDialog(
                 val server = build() ?: return@TextButton
                 shares.save(server, passwordArg)
                 onSaved(server)
-            }) { Text("保存") }
+            }) { Text(tr("保存", "Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("キャンセル", "Cancel")) } },
     )
 
     if (confirmDelete && initial != null) {
         ConfirmDialog(
-            title = "共有フォルダを削除",
-            text = "「${initial.name}」を一覧から削除しますか？（共有フォルダの中のファイルは消えません）",
-            confirmLabel = "削除",
+            title = tr("共有フォルダを削除", "Remove shared folder"),
+            text = tr("「${initial.name}」を一覧から削除しますか？（共有フォルダの中のファイルは消えません）", "Remove \"${initial.name}\" from the list? (Files in the shared folder are not deleted.)"),
+            confirmLabel = tr("削除", "Delete"),
             onConfirm = {
                 shares.remove(initial.id)
                 onDeleted(initial)
@@ -326,14 +327,14 @@ fun parseSmbAddress(input: String): Triple<String, String, String>? {
 internal fun smbErrorMessage(e: Throwable): String {
     val text = generateSequence(e) { it.cause }.mapNotNull { it.message }.joinToString(" / ")
     return when {
-        "STATUS_LOGON_FAILURE" in text -> "ユーザー名かパスワードが違います"
-        "STATUS_ACCESS_DENIED" in text -> "アクセスが拒否されました（権限がありません）"
-        "STATUS_BAD_NETWORK_NAME" in text -> "共有名が見つかりません"
-        "STATUS_OBJECT_NAME_NOT_FOUND" in text || "STATUS_OBJECT_PATH_NOT_FOUND" in text -> "フォルダが見つかりません"
-        "STATUS_ACCOUNT_DISABLED" in text || "STATUS_ACCOUNT_RESTRICTION" in text -> "このアカウントでは接続できません（ゲストが無効など）"
-        "UnknownHost" in text || "Unable to resolve" in text -> "サーバーが見つかりません（名前や IP アドレスを確認してください）"
-        "timed out" in text.lowercase() || "Timeout" in text -> "時間内に応答がありませんでした（同じネットワークにいるか確認してください）"
-        "Connection refused" in text || "ECONNREFUSED" in text -> "接続を拒否されました（SMB が有効か、ポート番号を確認してください）"
-        else -> text.ifBlank { "不明なエラー" }
+        "STATUS_LOGON_FAILURE" in text -> tr("ユーザー名かパスワードが違います", "Wrong username or password")
+        "STATUS_ACCESS_DENIED" in text -> tr("アクセスが拒否されました（権限がありません）", "Access denied (no permission)")
+        "STATUS_BAD_NETWORK_NAME" in text -> tr("共有名が見つかりません", "Share not found")
+        "STATUS_OBJECT_NAME_NOT_FOUND" in text || "STATUS_OBJECT_PATH_NOT_FOUND" in text -> tr("フォルダが見つかりません", "Folder not found")
+        "STATUS_ACCOUNT_DISABLED" in text || "STATUS_ACCOUNT_RESTRICTION" in text -> tr("このアカウントでは接続できません（ゲストが無効など）", "This account can't connect (guest access may be disabled)")
+        "UnknownHost" in text || "Unable to resolve" in text -> tr("サーバーが見つかりません（名前や IP アドレスを確認してください）", "Server not found (check the name or IP address)")
+        "timed out" in text.lowercase() || "Timeout" in text -> tr("時間内に応答がありませんでした（同じネットワークにいるか確認してください）", "No response in time (make sure you're on the same network)")
+        "Connection refused" in text || "ECONNREFUSED" in text -> tr("接続を拒否されました（SMB が有効か、ポート番号を確認してください）", "Connection refused (check that SMB is enabled and the port number)")
+        else -> text.ifBlank { tr("不明なエラー", "Unknown error") }
     }
 }

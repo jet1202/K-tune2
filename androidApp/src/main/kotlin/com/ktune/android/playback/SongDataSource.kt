@@ -8,6 +8,7 @@ import androidx.media3.datasource.TransferListener
 import com.ktune.android.download.AppDownloads
 import com.ktune.android.smb.SmbDataSource
 import com.ktune.android.smb.SmbShares
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.youtube.YouTubeMusic
 
 /**
@@ -48,7 +49,7 @@ class SongDataSource private constructor(
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-        checkNotNull(current) { "開く前に読もうとしました" }.read(buffer, offset, length)
+        checkNotNull(current) { tr("開く前に読もうとしました", "Tried to read before opening") }.read(buffer, offset, length)
 
     override fun getUri(): Uri? = current?.uri
 

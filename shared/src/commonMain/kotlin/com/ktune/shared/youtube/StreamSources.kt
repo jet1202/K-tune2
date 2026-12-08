@@ -1,6 +1,7 @@
 package com.ktune.shared.youtube
 
 import com.ktune.shared.AppInfo
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.model.Song
 import com.ktune.shared.model.SongText
@@ -34,17 +35,17 @@ sealed interface StreamSource {
 
     data object YouTubeMusic : StreamSource {
         override val id = SourceIds.YT_MUSIC
-        override val label = "YouTube Music（音源）"
+        override val label: String get() = tr("YouTube Music（音源）", "YouTube Music (audio)")
     }
 
     data object YouTube : StreamSource {
         override val id = SourceIds.YOUTUBE
-        override val label = "YouTube（MV）"
+        override val label: String get() = tr("YouTube（MV）", "YouTube (MV)")
     }
 
     data class Addon(val addon: SongAddon) : StreamSource {
         override val id = SourceIds.addon(addon.id)
-        override val label = "アドオン: ${addon.name}"
+        override val label: String get() = tr("アドオン: ${addon.name}", "Add-on: ${addon.name}")
         override val signature get() = "$id=${addon.url}"
     }
 }

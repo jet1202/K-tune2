@@ -75,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.lyrics.Lyrics
 import com.ktune.shared.model.CommentPage
 import com.ktune.shared.model.Song
@@ -122,7 +123,7 @@ fun MiniPlayer(state: PlayerState, controller: PlayerController, onExpand: () ->
                 }
                 PlayPauseButton(state, controller, small = true)
                 IconButton(onClick = controller::next, enabled = state.hasNext) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "次の曲")
+                    Icon(Icons.Default.SkipNext, contentDescription = tr("次の曲", "Next"))
                 }
             }
         }
@@ -140,14 +141,14 @@ private fun PlayPauseButton(state: PlayerState, controller: PlayerController, sm
             if (state.isBuffering) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             } else {
-                Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "再生/一時停止")
+                Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = tr("再生/一時停止", "Play/pause"))
             }
         }
     } else {
         FilledIconButton(onClick = controller::togglePlayPause, modifier = Modifier.size(72.dp)) {
             Icon(
                 if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = "再生/一時停止",
+                contentDescription = tr("再生/一時停止", "Play/pause"),
                 modifier = Modifier.size(40.dp),
             )
         }
@@ -184,14 +185,14 @@ fun NowPlayingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onCollapse) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "閉じる") }
+                IconButton(onClick = onCollapse) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = tr("閉じる", "Close")) }
                 Text(
                     when (panel) {
-                        NowPlayingPanel.Artwork -> "再生中"
-                        NowPlayingPanel.Details -> "詳細"
-                        NowPlayingPanel.Lyrics -> "歌詞"
-                        NowPlayingPanel.Comments -> "コメント"
-                        NowPlayingPanel.Queue -> "再生キュー"
+                        NowPlayingPanel.Artwork -> tr("再生中", "Now playing")
+                        NowPlayingPanel.Details -> tr("詳細", "Details")
+                        NowPlayingPanel.Lyrics -> tr("歌詞", "Lyrics")
+                        NowPlayingPanel.Comments -> tr("コメント", "Comments")
+                        NowPlayingPanel.Queue -> tr("再生キュー", "Queue")
                     },
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
@@ -207,10 +208,10 @@ fun NowPlayingScreen(
                     }
                     NowPlayingPanel.Lyrics ->
                         if (loadLyrics != null) LyricsPanel(song, state.positionMs, controller::seekTo, loadLyrics)
-                        else Text("この環境では歌詞を表示できません", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Text(tr("この環境では歌詞を表示できません", "Lyrics aren't available here"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     NowPlayingPanel.Comments ->
                         if (loadComments != null && loadMoreComments != null) CommentsPanel(song.videoId, loadComments, loadMoreComments)
-                        else Text("この環境ではコメントを表示できません", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Text(tr("この環境ではコメントを表示できません", "Comments aren't available here"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     NowPlayingPanel.Artwork -> Artwork(
                         song.thumbnailUrl,
                         320.dp,
@@ -252,15 +253,15 @@ fun NowPlayingScreen(
                         enabled = state.durationMs > 0,
                         modifier = Modifier.size(56.dp),
                     ) {
-                        Box(Modifier.semantics { contentDescription = "${settings.seekBackSeconds}秒戻す" }) { SeekIcon(forward = false, seconds = settings.seekBackSeconds) }
+                        Box(Modifier.semantics { contentDescription = tr("${settings.seekBackSeconds}秒戻す", "Back ${settings.seekBackSeconds} seconds") }) { SeekIcon(forward = false, seconds = settings.seekBackSeconds) }
                     }
                 }
                 IconButton(onClick = controller::previous, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = "前の曲", modifier = Modifier.size(36.dp))
+                    Icon(Icons.Default.SkipPrevious, contentDescription = tr("前の曲", "Previous"), modifier = Modifier.size(36.dp))
                 }
                 PlayPauseButton(state, controller, small = false)
                 IconButton(onClick = controller::next, enabled = state.hasNext, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "次の曲", modifier = Modifier.size(36.dp))
+                    Icon(Icons.Default.SkipNext, contentDescription = tr("次の曲", "Next"), modifier = Modifier.size(36.dp))
                 }
                 if (settings.seekButtons) {
                     IconButton(
@@ -268,20 +269,20 @@ fun NowPlayingScreen(
                         enabled = state.durationMs > 0,
                         modifier = Modifier.size(56.dp),
                     ) {
-                        Box(Modifier.semantics { contentDescription = "${settings.seekForwardSeconds}秒進める" }) { SeekIcon(forward = true, seconds = settings.seekForwardSeconds) }
+                        Box(Modifier.semantics { contentDescription = tr("${settings.seekForwardSeconds}秒進める", "Forward ${settings.seekForwardSeconds} seconds") }) { SeekIcon(forward = true, seconds = settings.seekForwardSeconds) }
                     }
                 }
             }
 
             // 下部オプション
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                BottomOption("詳細", Icons.Outlined.Info, panel == NowPlayingPanel.Details) { toggle(NowPlayingPanel.Details) }
-                BottomOption("コメント", Icons.AutoMirrored.Outlined.Comment, panel == NowPlayingPanel.Comments) { toggle(NowPlayingPanel.Comments) }
-                BottomOption("再生デバイス", Icons.Default.Speaker, false) {
-                    onOutputDevice?.invoke() ?: onMessage("この環境では再生デバイスを選べません")
+                BottomOption(tr("詳細", "Details"), Icons.Outlined.Info, panel == NowPlayingPanel.Details) { toggle(NowPlayingPanel.Details) }
+                BottomOption(tr("コメント", "Comments"), Icons.AutoMirrored.Outlined.Comment, panel == NowPlayingPanel.Comments) { toggle(NowPlayingPanel.Comments) }
+                BottomOption(tr("再生デバイス", "Output device"), Icons.Default.Speaker, false) {
+                    onOutputDevice?.invoke() ?: onMessage(tr("この環境では再生デバイスを選べません", "Can't choose an output device here"))
                 }
-                BottomOption("歌詞", Icons.Default.Lyrics, panel == NowPlayingPanel.Lyrics) { toggle(NowPlayingPanel.Lyrics) }
-                BottomOption("再生キュー", Icons.AutoMirrored.Filled.QueueMusic, panel == NowPlayingPanel.Queue) { toggle(NowPlayingPanel.Queue) }
+                BottomOption(tr("歌詞", "Lyrics"), Icons.Default.Lyrics, panel == NowPlayingPanel.Lyrics) { toggle(NowPlayingPanel.Lyrics) }
+                BottomOption(tr("再生キュー", "Queue"), Icons.AutoMirrored.Filled.QueueMusic, panel == NowPlayingPanel.Queue) { toggle(NowPlayingPanel.Queue) }
             }
         }
     }
@@ -304,88 +305,88 @@ private fun DetailsPanel(
     }
     SelectionContainer {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-            DetailsHeader("曲")
-            InfoLine("タイトル", song.title)
-            InfoLine("アーティスト", song.artists.ifBlank { "不明" })
-            song.album?.let { InfoLine("アルバム", it) }
-            song.durationText?.let { InfoLine("長さ", it) }
+            DetailsHeader(tr("曲", "Song"))
+            InfoLine(tr("タイトル", "Title"), song.title)
+            InfoLine(tr("アーティスト", "Artist"), song.artists.ifBlank { tr("不明", "Unknown") })
+            song.album?.let { InfoLine(tr("アルバム", "Album"), it) }
+            song.durationText?.let { InfoLine(tr("長さ", "Length"), it) }
             val smb = SmbSongs.parse(song.videoId)
-            if (smb != null) InfoLine("場所（共有フォルダ）", smb.second.replace('/', '\\')) else InfoLine("動画ID", song.videoId)
+            if (smb != null) InfoLine(tr("場所（共有フォルダ）", "Location (shared folder)"), smb.second.replace('/', '\\')) else InfoLine(tr("動画ID", "Video ID"), song.videoId)
 
-            DetailsHeader("音質")
-            if (details != null) InfoLine("再生元", if (smb != null) "共有フォルダ（SMB）" else if (details.offline) "ダウンロードした曲" else "ストリーミング")
+            DetailsHeader(tr("音質", "Audio quality"))
+            if (details != null) InfoLine(tr("再生元", "Playing from"), if (smb != null) tr("共有フォルダ（SMB）", "Shared folder (SMB)") else if (details.offline) tr("ダウンロードした曲", "Downloaded song") else tr("ストリーミング", "Streaming"))
             if (smb != null) {
-                details?.sampleRateHz?.let { InfoLine("サンプルレート", formatSampleRate(it)) }
-                details?.channelCount?.let { InfoLine("音源のチャンネル", channelLabel(it)) }
+                details?.sampleRateHz?.let { InfoLine(tr("サンプルレート", "Sample rate"), formatSampleRate(it)) }
+                details?.channelCount?.let { InfoLine(tr("音源のチャンネル", "Source channels"), channelLabel(it)) }
             } else if (stream == null) {
-                InfoLine("音源", "読み込み中…")
+                InfoLine(tr("音源", "Audio"), tr("読み込み中…", "Loading…"))
             } else {
-                stream.sourceLabel?.let { InfoLine("取得元", it) }
-                stream.sourceVideoId?.let { InfoLine("使った動画", "$it（同じ曲の別の版）") }
-                InfoLine("音質の設定", StreamQuality.entries.firstOrNull { it.name == stream.quality }?.label ?: "不明")
-                InfoLine("形式", formatName(stream.mimeType, stream.codecs))
-                stream.bitrate?.let { InfoLine("ビットレート", "${(it + 500) / 1000} kbps") }
-                (details.sampleRateHz ?: stream.sampleRate)?.let { InfoLine("サンプルレート", formatSampleRate(it)) }
-                details.channelCount?.let { InfoLine("音源のチャンネル", channelLabel(it)) }
-                InfoLine("itag / クライアント", listOfNotNull(stream.itag?.toString(), stream.clientName).joinToString(" / ").ifBlank { "不明" })
+                stream.sourceLabel?.let { InfoLine(tr("取得元", "Source"), it) }
+                stream.sourceVideoId?.let { InfoLine(tr("使った動画", "Video used"), tr("$it（同じ曲の別の版）", "$it (another version of the same song)")) }
+                InfoLine(tr("音質の設定", "Quality setting"), StreamQuality.entries.firstOrNull { it.name == stream.quality }?.label ?: tr("不明", "Unknown"))
+                InfoLine(tr("形式", "Format"), formatName(stream.mimeType, stream.codecs))
+                stream.bitrate?.let { InfoLine(tr("ビットレート", "Bitrate"), "${(it + 500) / 1000} kbps") }
+                (details.sampleRateHz ?: stream.sampleRate)?.let { InfoLine(tr("サンプルレート", "Sample rate"), formatSampleRate(it)) }
+                details.channelCount?.let { InfoLine(tr("音源のチャンネル", "Source channels"), channelLabel(it)) }
+                InfoLine(tr("itag / クライアント", "itag / client"), listOfNotNull(stream.itag?.toString(), stream.clientName).joinToString(" / ").ifBlank { tr("不明", "Unknown") })
             }
 
-            DetailsHeader("音量の正規化")
+            DetailsHeader(tr("音量の正規化", "Volume normalization"))
             InfoLine(
-                "曲の音量（基準との差）",
+                tr("曲の音量（基準との差）", "Song loudness (vs. reference)"),
                 when {
-                    smb != null -> "情報なし（共有フォルダの曲）"
-                    stream == null -> "読み込み中…"
-                    stream.loudnessDb == null -> "情報なし"
+                    smb != null -> tr("情報なし（共有フォルダの曲）", "No data (shared folder song)")
+                    stream == null -> tr("読み込み中…", "Loading…")
+                    stream.loudnessDb == null -> tr("情報なし", "No data")
                     else -> signedDb(stream.loudnessDb)
                 },
             )
             InfoLine(
-                "調整した量",
+                tr("調整した量", "Adjustment"),
                 when {
-                    !settings.normalizeVolume -> "オフ（調整していません）"
-                    smb != null -> "調整していません（音量の情報なし）"
-                    stream == null -> "読み込み中…"
-                    details.gainDb == null -> "調整していません（音量の情報なし）"
-                    details.gainLimited -> "${signedDb(details.gainDb)}（上限で打ち切り）"
+                    !settings.normalizeVolume -> tr("オフ（調整していません）", "Off (not adjusted)")
+                    smb != null -> tr("調整していません（音量の情報なし）", "Not adjusted (no loudness data)")
+                    stream == null -> tr("読み込み中…", "Loading…")
+                    details.gainDb == null -> tr("調整していません（音量の情報なし）", "Not adjusted (no loudness data)")
+                    details.gainLimited -> tr("${signedDb(details.gainDb)}（上限で打ち切り）", "${signedDb(details.gainDb)} (capped at the limit)")
                     else -> signedDb(details.gainDb)
                 },
             )
             InfoLine(
-                "音量の一定化（1曲の中）",
+                tr("音量の一定化（1曲の中）", "Steady volume (within a song)"),
                 when {
-                    !settings.stableVolume -> "オフ"
-                    details?.stableGainDb == null -> "オン"
-                    else -> "オン（今 ${signedDb(details.stableGainDb)}）"
+                    !settings.stableVolume -> tr("オフ", "Off")
+                    details?.stableGainDb == null -> tr("オン", "On")
+                    else -> tr("オン（今 ${signedDb(details.stableGainDb)}）", "On (now ${signedDb(details.stableGainDb)})")
                 },
             )
 
             if (loadLyrics != null) {
-                DetailsHeader("歌詞")
+                DetailsHeader(tr("歌詞", "Lyrics"))
                 val result = lyricsState
                 val lyrics = result?.getOrNull()
                 when {
-                    result == null -> InfoLine("取得元", "読み込み中…")
-                    result.isFailure -> InfoLine("取得元", "読み込めませんでした")
+                    result == null -> InfoLine(tr("取得元", "Source"), tr("読み込み中…", "Loading…"))
+                    result.isFailure -> InfoLine(tr("取得元", "Source"), tr("読み込めませんでした", "Couldn't load"))
                     lyrics == null || lyrics.isBlank ->
-                        InfoLine("取得元", "見つかりませんでした（設定の「歌詞の取得元」で有効なものを探しました）")
+                        InfoLine(tr("取得元", "Source"), tr("見つかりませんでした（設定の「歌詞の取得元」で有効なものを探しました）", "Not found (searched the sources enabled in \"Lyrics sources\")"))
                     else -> {
                         lyrics.details.forEach { (label, value) -> InfoLine(label, value) }
-                        InfoLine("種類", if (lyrics.synced) "同期歌詞（再生位置に合わせて表示）" else "歌詞のみ（再生位置には合わせられません）")
-                        InfoLine("行数", "${lyrics.lines.count { it.text.isNotBlank() }} 行")
+                        InfoLine(tr("種類", "Type"), if (lyrics.synced) tr("同期歌詞（再生位置に合わせて表示）", "Synced lyrics (follow playback)") else tr("歌詞のみ（再生位置には合わせられません）", "Plain lyrics (can't follow playback)"))
+                        InfoLine(tr("行数", "Lines"), tr("${lyrics.lines.count { it.text.isNotBlank() }} 行", "${lyrics.lines.count { it.text.isNotBlank() }} lines"))
                     }
                 }
             }
 
-            DetailsHeader("出力")
-            InfoLine("ステレオ／モノラル", if (settings.mono) "モノラル" else "ステレオ")
-            InfoLine("バランス", balanceLabel(settings.balance))
+            DetailsHeader(tr("出力", "Output"))
+            InfoLine(tr("ステレオ／モノラル", "Stereo / mono"), if (settings.mono) tr("モノラル", "Mono") else tr("ステレオ", "Stereo"))
+            InfoLine(tr("バランス", "Balance"), balanceLabel(settings.balance))
             InfoLine(
-                "イコライザー",
+                tr("イコライザー", "Equalizer"),
                 when {
-                    equalizer == null -> "この端末では使えません"
-                    !settings.equalizerEnabled -> "オフ"
-                    else -> equalizer.presetNames.getOrNull(settings.equalizerPreset)?.let { "オン（$it）" } ?: "オン（カスタム）"
+                    equalizer == null -> tr("この端末では使えません", "Not available on this device")
+                    !settings.equalizerEnabled -> tr("オフ", "Off")
+                    else -> equalizer.presetNames.getOrNull(settings.equalizerPreset)?.let { tr("オン（$it）", "On ($it)") } ?: tr("オン（カスタム）", "On (custom)")
                 },
             )
         }
@@ -414,15 +415,15 @@ private fun formatName(mimeType: String?, codecs: String?): String {
                 else -> c
             }
         }
-    return listOfNotNull(codec, container?.let { "（$it）" }).joinToString("").ifBlank { "不明" }
+    return listOfNotNull(codec, container?.let { tr("（$it）", " ($it)") }).joinToString("").ifBlank { tr("不明", "Unknown") }
 }
 
 private fun formatSampleRate(hz: Int): String =
     if (hz % 1000 == 0) "${hz / 1000} kHz" else "${(hz / 100) / 10.0} kHz"
 
 private fun channelLabel(count: Int): String = when (count) {
-    1 -> "モノラル（1ch）"
-    2 -> "ステレオ（2ch）"
+    1 -> tr("モノラル（1ch）", "Mono (1ch)")
+    2 -> tr("ステレオ（2ch）", "Stereo (2ch)")
     else -> "${count}ch"
 }
 
@@ -443,7 +444,7 @@ private fun RepeatButton(state: PlayerState, controller: PlayerController) {
     IconButton(onClick = { controller.setRepeatOne(!state.repeatOne) }) {
         Icon(
             Icons.Default.RepeatOne,
-            contentDescription = if (state.repeatOne) "1曲リピート（オン）" else "1曲リピート（オフ）",
+            contentDescription = if (state.repeatOne) tr("1曲リピート（オン）", "Repeat one (on)") else tr("1曲リピート（オフ）", "Repeat one (off)"),
             tint = if (state.repeatOne) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -506,12 +507,12 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
     }
     if (confirmClear) {
         ConfirmDialog(
-            title = "キューをすべて削除しますか？",
-            text = "再生中の曲以外の${state.queue.size - 1}曲をキューから削除します。",
-            confirmLabel = "削除",
+            title = tr("キューをすべて削除しますか？", "Clear the whole queue?"),
+            text = tr("再生中の曲以外の${state.queue.size - 1}曲をキューから削除します。", "This removes ${state.queue.size - 1} songs from the queue, keeping the one that's playing."),
+            confirmLabel = tr("削除", "Delete"),
             onConfirm = {
                 controller.clearQueue()
-                onMessage("キューを削除しました")
+                onMessage(tr("キューを削除しました", "Queue cleared"))
             },
             onDismiss = { confirmClear = false },
         )
@@ -520,27 +521,30 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${state.queue.size}曲",
+                tr("${state.queue.size}曲", "${state.queue.size} songs"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
+                // 英語の「328 songs」が2行に折り返さないようにする
+                maxLines = 1,
+                softWrap = false,
             )
+            Spacer(Modifier.weight(1f))
             EndActionMenu(state.endAction, controller::setEndAction)
             RepeatButton(state, controller)
-            IconButton(onClick = { controller.shuffleQueue(); onMessage("キューをシャッフルしました") }) {
-                Icon(Icons.Default.Shuffle, contentDescription = "すべてシャッフル")
+            IconButton(onClick = { controller.shuffleQueue(); onMessage(tr("キューをシャッフルしました", "Queue shuffled")) }) {
+                Icon(Icons.Default.Shuffle, contentDescription = tr("すべてシャッフル", "Shuffle all"))
             }
             IconButton(
                 onClick = {
                     controller.removeDuplicates()
-                    onMessage("重複している${duplicateCount}曲を削除しました")
+                    onMessage(tr("重複している${duplicateCount}曲を削除しました", "Removed ${duplicateCount} duplicate songs"))
                 },
                 enabled = duplicateCount > 0,
             ) {
-                Icon(Icons.Default.FilterNone, contentDescription = "重複を削除")
+                Icon(Icons.Default.FilterNone, contentDescription = tr("重複を削除", "Remove duplicates"))
             }
             IconButton(onClick = { confirmClear = true }, enabled = state.queue.size > 1) {
-                Icon(Icons.Default.DeleteSweep, contentDescription = "キューをすべて削除")
+                Icon(Icons.Default.DeleteSweep, contentDescription = tr("キューをすべて削除", "Clear queue"))
             }
         }
         LazyColumn(
@@ -588,7 +592,7 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
                             }
                             if (entry.key != currentKey) {
                                 IconButton(onClick = { controller.removeQueueItem(index) }) {
-                                    Icon(Icons.Default.Close, contentDescription = "キューから削除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(Icons.Default.Close, contentDescription = tr("キューから削除", "Remove from queue"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             } else {
                                 Spacer(Modifier.width(48.dp))
@@ -613,7 +617,7 @@ private fun EndActionMenu(current: EndAction, onSelect: (EndAction) -> Unit) {
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(
-                "キューの最後まで再生したら",
+                tr("キューの最後まで再生したら", "When the queue ends"),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -637,9 +641,9 @@ private fun endActionIcon(action: EndAction): ImageVector = when (action) {
 }
 
 private fun endActionShortLabel(action: EndAction): String = when (action) {
-    EndAction.Stop -> "停止"
-    EndAction.RepeatQueue -> "繰り返す"
-    EndAction.Autoplay -> "似た曲を再生"
+    EndAction.Stop -> tr("停止", "Stop")
+    EndAction.RepeatQueue -> tr("繰り返す", "Repeat")
+    EndAction.Autoplay -> tr("似た曲を再生", "Play similar")
 }
 
 /** 巻き戻し・早送りのアイコン。円い矢印の中に秒数を書く。 */

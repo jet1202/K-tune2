@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.ktune.shared.download.DownloadStatus
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.CollectionKind
 import com.ktune.shared.model.MusicItem
@@ -101,7 +102,7 @@ fun SongRow(
                 if (LocalDownloadStates.current?.get(song.videoId)?.status == DownloadStatus.Completed) {
                     Icon(
                         Icons.Default.DownloadDone,
-                        contentDescription = "ダウンロード済み",
+                        contentDescription = tr("ダウンロード済み", "Downloaded"),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp).padding(end = 2.dp),
                     )
@@ -186,7 +187,7 @@ fun ErrorMessage(message: String, onRetry: () -> Unit, modifier: Modifier = Modi
     ) {
         Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.size(12.dp))
-        Button(onClick = onRetry) { Text("再読み込み") }
+        Button(onClick = onRetry) { Text(tr("再読み込み", "Reload")) }
     }
 }
 
@@ -198,7 +199,7 @@ fun AccountAvatar(account: AccountInfo?, size: Dp, modifier: Modifier = Modifier
     if (account == null) {
         Icon(
             Icons.Default.AccountCircle,
-            contentDescription = "アカウント",
+            contentDescription = tr("アカウント", "Account"),
             modifier = modifier.size(size),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -218,7 +219,7 @@ fun AccountAvatar(account: AccountInfo?, size: Dp, modifier: Modifier = Modifier
             val px = with(LocalDensity.current) { size.roundToPx() }
             AsyncImage(
                 model = remember(account.photoUrl, px) { thumbnailUrl(account.photoUrl, px) },
-                contentDescription = "アカウント",
+                contentDescription = tr("アカウント", "Account"),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )

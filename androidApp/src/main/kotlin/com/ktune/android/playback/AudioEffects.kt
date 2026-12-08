@@ -3,6 +3,7 @@ package com.ktune.android.playback
 import android.content.Context
 import android.media.AudioManager
 import android.media.audiofx.Equalizer
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.settings.Settings
@@ -65,16 +66,16 @@ class AudioEffects(context: Context, private val settings: AppSettings) {
     }
 
     private fun presetLabel(raw: String): String = when (val name = raw.trim { it <= ' ' }) {
-        "Normal" -> "ノーマル"
-        "Classical" -> "クラシック"
-        "Dance" -> "ダンス"
-        "Flat" -> "フラット"
-        "Folk" -> "フォーク"
-        "Heavy Metal" -> "ヘヴィメタル"
-        "Hip Hop" -> "ヒップホップ"
-        "Jazz" -> "ジャズ"
-        "Pop" -> "ポップ"
-        "Rock" -> "ロック"
+        "Normal" -> tr("ノーマル", "Normal")
+        "Classical" -> tr("クラシック", "Classical")
+        "Dance" -> tr("ダンス", "Dance")
+        "Flat" -> tr("フラット", "Flat")
+        "Folk" -> tr("フォーク", "Folk")
+        "Heavy Metal" -> tr("ヘヴィメタル", "Heavy Metal")
+        "Hip Hop" -> tr("ヒップホップ", "Hip Hop")
+        "Jazz" -> tr("ジャズ", "Jazz")
+        "Pop" -> tr("ポップ", "Pop")
+        "Rock" -> tr("ロック", "Rock")
         else -> name
     }
 

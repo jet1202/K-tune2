@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.CollectionKind
 import com.ktune.shared.model.HomeSection
 import com.ktune.shared.model.MusicItem
@@ -78,12 +79,12 @@ fun SearchScreen(
             value = input,
             onValueChange = { input = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            placeholder = { Text("曲、アーティスト、アルバムを検索") },
+            placeholder = { Text(tr("曲、アーティスト、アルバムを検索", "Search songs, artists, albums")) },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = {
                 if (input.isNotEmpty()) {
                     IconButton(onClick = { input = ""; submitted = ""; suggestions = emptyList() }) {
-                        Icon(Icons.Default.Clear, contentDescription = "消去")
+                        Icon(Icons.Default.Clear, contentDescription = tr("消去", "Clear"))
                     }
                 }
             },
@@ -128,7 +129,7 @@ private fun SearchResults(
     contentPadding: PaddingValues,
 ) {
     if (sections.isEmpty()) {
-        Text("見つかりませんでした", modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("見つかりませんでした", "Not found"), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {

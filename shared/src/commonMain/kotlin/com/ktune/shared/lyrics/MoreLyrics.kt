@@ -1,6 +1,7 @@
 package com.ktune.shared.lyrics
 
 import com.ktune.shared.AppInfo
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.Song
 import com.ktune.shared.model.SongText
 import com.ktune.shared.util.doubleOrNull
@@ -67,7 +68,7 @@ object LyricsMatch {
 
     /** 歌詞サービスに登録された長さ。曲の長さが分かれば、その差も添える。 */
     fun durationText(sec: Int, songSec: Int?): String {
-        val diff = songSec?.let { " （曲との差 ${abs(sec - it)}秒）" }.orEmpty()
+        val diff = songSec?.let { tr(" （曲との差 ${abs(sec - it)}秒）", " (${abs(sec - it)}s off from the song)") }.orEmpty()
         return SongText.formatDuration(sec.toLong()) + diff
     }
 
@@ -126,9 +127,9 @@ class KuGouLyrics(private val http: HttpClient) {
             lrc,
             source = "KuGou",
             details = buildList {
-                add("取得元" to "KuGou（酷狗音乐）")
-                add("KuGou の登録" to "${match.title} / ${match.artist}")
-                match.durationSec?.let { add("登録の長さ" to LyricsMatch.durationText(it, songSec)) }
+                add(tr("取得元", "Source") to tr("KuGou（酷狗音乐）", "KuGou (酷狗音乐)"))
+                add(tr("KuGou の登録", "KuGou entry") to "${match.title} / ${match.artist}")
+                match.durationSec?.let { add(tr("登録の長さ", "Listed length") to LyricsMatch.durationText(it, songSec)) }
             },
         )
     }
@@ -176,9 +177,9 @@ class LrcRedLyrics(private val http: HttpClient) {
             source = "lrc.red",
             sourceUrl = page,
             details = buildList {
-                add("取得元" to "lrc.red（$page）")
-                add("lrc.red の登録" to "${match.title} / ${match.artist}")
-                match.durationSec?.let { add("登録の長さ" to LyricsMatch.durationText(it, songSec)) }
+                add(tr("取得元", "Source") to tr("lrc.red（$page）", "lrc.red ($page)"))
+                add(tr("lrc.red の登録", "lrc.red entry") to "${match.title} / ${match.artist}")
+                match.durationSec?.let { add(tr("登録の長さ", "Listed length") to LyricsMatch.durationText(it, songSec)) }
             },
         )
     }

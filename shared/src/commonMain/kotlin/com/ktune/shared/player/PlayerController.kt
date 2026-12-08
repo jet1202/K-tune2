@@ -1,15 +1,20 @@
 package com.ktune.shared.player
 
+import com.ktune.shared.i18n.Tr
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.Song
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 
 /** キューの最後の曲が終わったときの動作。 */
 @Serializable
-enum class EndAction(val label: String) {
-    Stop("停止する"),
-    RepeatQueue("キューを繰り返す"),
-    Autoplay("似た曲を続けて再生"),
+enum class EndAction(private val labelTr: Tr) {
+    Stop(Tr("停止する", "Stop")),
+    RepeatQueue(Tr("キューを繰り返す", "Repeat the queue")),
+    Autoplay(Tr("似た曲を続けて再生", "Keep playing similar songs")),
+    ;
+
+    val label: String get() = labelTr.text
 }
 
 data class PlayerState(

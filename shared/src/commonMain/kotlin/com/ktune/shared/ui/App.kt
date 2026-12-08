@@ -58,6 +58,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ktune.shared.download.Downloads
+import com.ktune.shared.i18n.I18n
+import com.ktune.shared.i18n.Tr
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.CollectionKind
 import com.ktune.shared.model.CollectionPage
@@ -85,10 +88,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-private enum class Tab(val label: String, val icon: ImageVector) {
-    Home("ホーム", Icons.Default.Home),
-    Search("検索", Icons.Default.Search),
-    Library("ライブラリ", Icons.Default.LibraryMusic),
+private enum class Tab(private val labelTr: Tr, val icon: ImageVector) {
+    Home(Tr("ホーム", "Home"), Icons.Default.Home),
+    Search(Tr("検索", "Search"), Icons.Default.Search),
+    Library(Tr("ライブラリ", "Library"), Icons.Default.LibraryMusic),
+    ;
+
+    val label: String get() = labelTr.text
 }
 
 /** タブの上に重ねて開く画面。 */
@@ -167,7 +173,7 @@ fun KtuneApp(
         }
         var infoSong by remember { mutableStateOf<Song?>(null) }
 
-        val (home, retryHome) = rememberLoad(session) { youTube.home() }
+        val (home, retryHome) = rememberLoad(session, I18n.language) { youTube.home() }
         val (library, retryLibrary) = rememberLoad(session) { if (session != null) youTube.libraryPlaylists() else emptyList() }
         val (account, _) = rememberLoad(session) { youTube.account() }
         val savedAccounts by accountStore.accounts.collectAsState()
@@ -202,14 +208,14 @@ fun KtuneApp(
         }
         fun checkUpdateNow() {
             if (UpdateChecker.parseVersion(platform.appVersion) == null) {
-                toast("開発版では確認できません")
+                toast(tr("開発版では確認できません", "Can't check in a development build"))
                 return
             }
             scope.launch {
                 val result = runCatchingCancellable { UpdateChecker.check(platform.appVersion) }
                 when {
-                    result.isFailure -> toast("確認できませんでした")
-                    result.getOrNull() == null -> toast("最新のバージョンです")
+                    result.isFailure -> toast(tr("確認できませんでした", "Couldn't check"))
+                    result.getOrNull() == null -> toast(tr("最新のバージョンです", "You're on the latest version"))
                     else -> availableUpdate = result.getOrNull()
                 }
             }
@@ -220,7 +226,7 @@ fun KtuneApp(
             val target = accountStore.switchTo(id) ?: return
             youTube.applySession(target.session)
             stack.clear()
-            toast("${target.info?.name ?: "アカウント"} に切り替えました")
+            toast(tr("${target.info?.name ?: "アカウント"} に切り替えました", "Switched to ${target.info?.name ?: "account"}"))
         }
 
         fun removeAccount(id: String) {
@@ -230,17 +236,17 @@ fun KtuneApp(
                 youTube.applySession(next?.session)
                 stack.clear()
             }
-            toast(if (wasActive && next != null) "ログアウトし、${next.info?.name ?: "別のアカウント"} に切り替えました" else "ログアウトしました")
+            toast(if (wasActive && next != null) tr("ログアウトし、${next.info?.name ?: "別のアカウント"} に切り替えました", "Logged out and switched to ${next.info?.name ?: "another account"}") else tr("ログアウトしました", "Logged out"))
         }
 
         val songActions = remember(player) {
             object : SongActions {
                 override fun playNext(songs: List<Song>) {
-                    player.playNext(songs); toast("次に再生します")
+                    player.playNext(songs); toast(tr("次に再生します", "Playing next"))
                 }
 
                 override fun addToQueue(songs: List<Song>) {
-                    player.addToQueue(songs); toast("再生キューに追加しました")
+                    player.addToQueue(songs); toast(tr("再生キューに追加しました", "Added to queue"))
                 }
 
                 override fun showInfo(song: Song) {
@@ -252,8 +258,8 @@ fun KtuneApp(
                     downloads.download(songs)
                     val wifiOnly = settings.state.value.downloadWifiOnly
                     toast(
-                        (if (songs.size == 1) "ダウンロードを開始しました" else "${songs.size}曲のダウンロードを開始しました") +
-                            if (wifiOnly) "（Wi-Fi のときだけ）" else "",
+                        (if (songs.size == 1) tr("ダウンロードを開始しました", "Download started") else tr("${songs.size}曲のダウンロードを開始しました", "Started downloading ${songs.size} songs")) +
+                            if (wifiOnly) tr("（Wi-Fi のときだけ）", " (on Wi-Fi only)") else "",
                     )
                 }
 
@@ -263,7 +269,7 @@ fun KtuneApp(
 
                 override fun removeDownload(song: Song) {
                     platform.downloads?.remove(listOf(song.videoId))
-                    toast("ダウンロードを削除しました")
+                    toast(tr("ダウンロードを削除しました", "Download removed"))
                 }
             }
         }
@@ -307,7 +313,7 @@ fun KtuneApp(
                     val p = (page as? Load.Ready)?.value ?: return
                     scope.launch {
                         val deferred = fullSongs(r.item.browseId, p)
-                        if (!deferred.isCompleted) toast("曲を読み込んでいます…")
+                        if (!deferred.isCompleted) toast(tr("曲を読み込んでいます…", "Loading songs…"))
                         action(deferred.await())
                     }
                 }
@@ -329,7 +335,7 @@ fun KtuneApp(
                                 },
                                 navigationIcon = {
                                     IconButton(onClick = { stack.removeLastOrNull() }) {
-                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("戻る", "Back"))
                                     }
                                 },
                                 actions = {
@@ -345,7 +351,7 @@ fun KtuneApp(
                                                         subtitle = route.item.subtitle.ifBlank { p?.subtitle.orEmpty() },
                                                     ),
                                                 )
-                                                toast(if (pinned) "ピン止めを外しました" else "ライブラリにピン止めしました")
+                                                toast(if (pinned) tr("ピン止めを外しました", "Unpinned") else tr("ライブラリにピン止めしました", "Pinned to library"))
                                             },
                                             canDownload = platform.downloads != null,
                                             withFullSongs = ::withFullSongs,
@@ -410,7 +416,7 @@ fun KtuneApp(
                                         onMove = { from, to -> playlistStore.move(playlist.id, from, to) },
                                         onRemove = { index ->
                                             playlistStore.removeAt(playlist.id, index)
-                                            toast("プレイリストから削除しました")
+                                            toast(tr("プレイリストから削除しました", "Removed from playlist"))
                                         },
                                         contentPadding = listPadding,
                                     )
@@ -436,7 +442,7 @@ fun KtuneApp(
                                 appVersion = platform.appVersion,
                                 contentPadding = listPadding,
                                 downloadSummary = downloadEntries?.let(::downloadSummary),
-                                onDeleteAllDownloads = platform.downloads?.let { d -> { d.removeAll(); toast("ダウンロードした曲をすべて削除しました") } },
+                                onDeleteAllDownloads = platform.downloads?.let { d -> { d.removeAll(); toast(tr("ダウンロードした曲をすべて削除しました", "All downloaded songs deleted")) } },
                             )
                             is Route.SmbFolder -> {
                                 val shares = platform.networkShares
@@ -577,12 +583,12 @@ fun KtuneApp(
                             smbDialog = null
                             val isNew = dialog == SmbDialog.Add
                             if (isNew) stack += Route.SmbFolder(server.id, server.path)
-                            toast(if (isNew) "「${server.name}」を追加しました" else "保存しました")
+                            toast(if (isNew) tr("「${server.name}」を追加しました", "Added \"${server.name}\"") else tr("保存しました", "Saved"))
                         },
                         onDeleted = { server ->
                             smbDialog = null
                             stack.removeAll { it is Route.SmbFolder && it.serverId == server.id }
-                            toast("「${server.name}」を削除しました")
+                            toast(tr("「${server.name}」を削除しました", "Removed \"${server.name}\""))
                         },
                     )
                 }
@@ -603,7 +609,7 @@ private fun CollectionActions(
     IconButton(onClick = onTogglePin) {
         Icon(
             if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-            contentDescription = "ピン止め",
+            contentDescription = tr("ピン止め", "Pin"),
             tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         )
     }
@@ -619,12 +625,12 @@ private fun CollectionActions(
 /** 上部バーに出す画面の題名。 */
 private fun Route.title(playlistName: (String) -> String?, serverName: (String) -> String?): String = when (this) {
     is Route.Collection -> item.title
-    Route.Account -> "アカウントの管理"
-    Route.Settings -> "設定"
-    Route.Equalizer -> "イコライザー・バランス"
-    Route.LyricsSources -> "歌詞の取得元"
-    Route.SongSources -> "曲の取得元"
-    Route.Licenses -> "オープンソースライセンス"
+    Route.Account -> tr("アカウントの管理", "Manage accounts")
+    Route.Settings -> tr("設定", "Settings")
+    Route.Equalizer -> tr("イコライザー・バランス", "Equalizer & balance")
+    Route.LyricsSources -> tr("歌詞の取得元", "Lyrics sources")
+    Route.SongSources -> tr("曲の取得元", "Song sources")
+    Route.Licenses -> tr("オープンソースライセンス", "Open source licenses")
     is Route.LocalPlaylist -> playlistName(id).orEmpty()
     is Route.SmbFolder -> path.substringAfterLast('/').ifBlank { serverName(serverId).orEmpty() }
 }
@@ -675,7 +681,7 @@ private fun AccountMenu(
                 DropdownMenuItem(
                     text = {
                         Column {
-                            Text(other.info?.name ?: "アカウント", maxLines = 1)
+                            Text(other.info?.name ?: tr("アカウント", "Account"), maxLines = 1)
                             other.info?.email?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
@@ -687,17 +693,17 @@ private fun AccountMenu(
             }
             if (otherAccounts.isNotEmpty()) HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("アカウントを追加") },
+                text = { Text(tr("アカウントを追加", "Add account")) },
                 leadingIcon = { Icon(Icons.Default.PersonAdd, null) },
                 onClick = { open = false; onAddAccount() },
             )
             DropdownMenuItem(
-                text = { Text("アカウントの管理") },
+                text = { Text(tr("アカウントの管理", "Manage accounts")) },
                 leadingIcon = { Icon(Icons.Default.ManageAccounts, null) },
                 onClick = { open = false; onManage() },
             )
             DropdownMenuItem(
-                text = { Text("設定") },
+                text = { Text(tr("設定", "Settings")) },
                 leadingIcon = { Icon(Icons.Default.Settings, null) },
                 onClick = { open = false; onSettings() },
             )

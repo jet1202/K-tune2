@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Palette
@@ -72,6 +73,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.AppInfo
+import com.ktune.shared.i18n.AppLanguage
+import com.ktune.shared.i18n.Tr
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.player.VolumeLeveler
 import com.ktune.shared.session.SavedAccount
 import com.ktune.shared.settings.AccentColor
@@ -81,6 +85,7 @@ import com.ktune.shared.settings.Settings
 import com.ktune.shared.settings.SourceIds
 import com.ktune.shared.settings.StreamQuality
 import com.ktune.shared.settings.ThemeMode
+import com.ktune.shared.settings.appLanguage
 import com.ktune.shared.settings.lyricsSourceOrder
 import com.ktune.shared.settings.songSourceLabel
 import com.ktune.shared.settings.songSourceOrder
@@ -104,7 +109,7 @@ fun AccountScreen(
         if (accounts.isEmpty()) {
             item {
                 Text(
-                    "ログインしていません。ログインすると、ライブラリや自分向けのおすすめが使えます。",
+                    tr("ログインしていません。ログインすると、ライブラリや自分向けのおすすめが使えます。", "Not logged in. Log in to use your library and personal recommendations."),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),
                 )
@@ -119,28 +124,28 @@ fun AccountScreen(
                 AccountAvatar(saved.info, if (active) 56.dp else 44.dp)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(saved.info?.name ?: "アカウント", style = MaterialTheme.typography.titleMedium, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                    Text(saved.info?.name ?: tr("アカウント", "Account"), style = MaterialTheme.typography.titleMedium, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
                     saved.info?.email?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
                     Text(
-                        if (active) "使用中" else "タップして切り替え",
+                        if (active) tr("使用中", "In use") else tr("タップして切り替え", "Tap to switch"),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 IconButton(onClick = { confirmLogout = saved }) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "ログアウト")
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = tr("ログアウト", "Log out"))
                 }
             }
         }
         if (accounts.isNotEmpty()) item { HorizontalDivider() }
-        item { SettingsRow("アカウントを追加", icon = Icons.Default.PersonAdd, onClick = onAddAccount) }
+        item { SettingsRow(tr("アカウントを追加", "Add account"), icon = Icons.Default.PersonAdd, onClick = onAddAccount) }
     }
 
     confirmLogout?.let { target ->
         ConfirmDialog(
-            title = "${target.info?.name ?: "このアカウント"} からログアウトしますか？",
-            text = "このアプリに保存したログイン情報を消します。ダウンロードした曲やアプリ内のプレイリストは消えません。",
-            confirmLabel = "ログアウト",
+            title = tr("${target.info?.name ?: "このアカウント"} からログアウトしますか？", "Log out of ${target.info?.name ?: "this account"}?"),
+            text = tr("このアプリに保存したログイン情報を消します。ダウンロードした曲やアプリ内のプレイリストは消えません。", "This deletes the login saved in this app. Downloaded songs and in-app playlists are kept."),
+            confirmLabel = tr("ログアウト", "Log out"),
             onConfirm = { onLogout(target.id) },
             onDismiss = { confirmLogout = null },
         )
@@ -167,42 +172,42 @@ fun SettingsScreen(
     val dark = settings.isDarkTheme()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item { SettingsHeader("音質") }
+        item { SettingsHeader(tr("音質", "Audio quality")) }
         QualityTarget.entries.forEach { target ->
             item {
                 SettingsRow(
                     target.label,
-                    summary = target.get(settings).label + (target.note?.let { "（$it）" } ?: ""),
+                    summary = target.get(settings).label + (target.note?.let { tr("（$it）", " ($it)") } ?: ""),
                     icon = target.icon,
                     onClick = { dialog = SettingsDialog.Quality(target) },
                 )
             }
         }
 
-        item { SettingsHeader("取得元") }
+        item { SettingsHeader(tr("取得元", "Sources")) }
         item {
             SettingsRow(
-                "曲の取得元",
-                summary = settings.songSourceOrder.filter { it.enabled }.joinToString(" → ") { settings.songSourceLabel(it.id) }.ifBlank { "すべてオフ" },
+                tr("曲の取得元", "Song sources"),
+                summary = settings.songSourceOrder.filter { it.enabled }.joinToString(" → ") { settings.songSourceLabel(it.id) }.ifBlank { tr("すべてオフ", "All off") },
                 icon = Icons.Default.Source,
                 onClick = onOpenSongSources,
             )
         }
         item {
             SettingsRow(
-                "歌詞の取得元",
-                summary = settings.lyricsSourceOrder.filter { it.enabled }.joinToString(" → ") { SourceIds.lyricsLabel(it.id) }.ifBlank { "すべてオフ" } +
-                    if (settings.preferSyncedLyrics) "（同期歌詞を優先）" else "",
+                tr("歌詞の取得元", "Lyrics sources"),
+                summary = settings.lyricsSourceOrder.filter { it.enabled }.joinToString(" → ") { SourceIds.lyricsLabel(it.id) }.ifBlank { tr("すべてオフ", "All off") } +
+                    if (settings.preferSyncedLyrics) tr("（同期歌詞を優先）", " (prefer synced lyrics)") else "",
                 icon = Icons.Default.Lyrics,
                 onClick = onOpenLyricsSources,
             )
         }
 
-        item { SettingsHeader("音声") }
+        item { SettingsHeader(tr("音声", "Audio")) }
         item {
             SwitchRow(
-                "音量の正規化",
-                summary = "曲ごとの音量の差をそろえて、どの曲も同じくらいの大きさで再生します",
+                tr("音量の正規化", "Volume normalization"),
+                summary = tr("曲ごとの音量の差をそろえて、どの曲も同じくらいの大きさで再生します", "Evens out loudness between songs so every song plays at about the same volume"),
                 icon = Icons.Default.GraphicEq,
                 checked = settings.normalizeVolume,
                 onCheckedChange = { v -> onChange { it.copy(normalizeVolume = v) } },
@@ -210,8 +215,8 @@ fun SettingsScreen(
         }
         item {
             SwitchRow(
-                "音量を一定にする",
-                summary = "1曲の中で、小さい所を持ち上げ、大きい所を抑えて、音量の変化を少なくします。小さい音で聞くときや、周りがうるさいときに向いています",
+                tr("音量を一定にする", "Steady volume"),
+                summary = tr("1曲の中で、小さい所を持ち上げ、大きい所を抑えて、音量の変化を少なくします。小さい音で聞くときや、周りがうるさいときに向いています", "Within a song, lifts quiet parts and tames loud parts to reduce volume swings. Good for listening quietly or in noisy places"),
                 icon = Icons.Default.Compress,
                 checked = settings.stableVolume,
                 onCheckedChange = { v -> onChange { it.copy(stableVolume = v) } },
@@ -225,7 +230,7 @@ fun SettingsScreen(
                 }
                 Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 8.dp)) {
                     Text(
-                        "強さ: ${(strength * 100).roundToInt()}%" + if ((strength * 100).roundToInt() == (VolumeLeveler.DEFAULT_AMOUNT * 100).roundToInt()) "（標準）" else "",
+                        tr("強さ: ${(strength * 100).roundToInt()}%", "Strength: ${(strength * 100).roundToInt()}%") + if ((strength * 100).roundToInt() == (VolumeLeveler.DEFAULT_AMOUNT * 100).roundToInt()) tr("（標準）", " (default)") else "",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     ValueSlider(
@@ -236,7 +241,7 @@ fun SettingsScreen(
                         steps = 8,
                     )
                     Text(
-                        "弱くすると曲の抑揚が多く残り、強くすると音量の差がより小さくなります",
+                        tr("弱くすると曲の抑揚が多く残り、強くすると音量の差がより小さくなります", "Weaker keeps more of the song's dynamics; stronger makes volume differences smaller"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -245,23 +250,23 @@ fun SettingsScreen(
         }
         item {
             SettingsRow(
-                "イコライザー・バランス",
+                tr("イコライザー・バランス", "Equalizer & balance"),
                 summary = listOf(
                     when {
-                        !equalizerAvailable -> "イコライザーはこの端末では使えません"
-                        settings.equalizerEnabled -> "イコライザー: オン"
-                        else -> "イコライザー: オフ"
+                        !equalizerAvailable -> tr("イコライザーはこの端末では使えません", "The equalizer isn't available on this device")
+                        settings.equalizerEnabled -> tr("イコライザー: オン", "Equalizer: on")
+                        else -> tr("イコライザー: オフ", "Equalizer: off")
                     },
-                    "バランス: ${balanceLabel(settings.balance)}",
-                ).joinToString("　"),
+                    tr("バランス: ${balanceLabel(settings.balance)}", "Balance: ${balanceLabel(settings.balance)}"),
+                ).joinToString(tr("　", "  ")),
                 icon = Icons.Default.Equalizer,
                 onClick = onOpenEqualizer,
             )
         }
         item {
-            SettingsRow("出力", summary = "モノラルにすると、左右の音を混ぜて両耳から同じ音を出します", icon = Icons.Default.Headphones)
+            SettingsRow(tr("出力", "Output"), summary = tr("モノラルにすると、左右の音を混ぜて両耳から同じ音を出します", "Mono mixes left and right so both ears hear the same sound"), icon = Icons.Default.Headphones)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 8.dp)) {
-                listOf(false to "ステレオ", true to "モノラル").forEachIndexed { i, (mono, label) ->
+                listOf(false to tr("ステレオ", "Stereo"), true to tr("モノラル", "Mono")).forEachIndexed { i, (mono, label) ->
                     SegmentedButton(
                         selected = settings.mono == mono,
                         onClick = { onChange { it.copy(mono = mono) } },
@@ -272,11 +277,11 @@ fun SettingsScreen(
         }
 
         if (downloadSummary != null) {
-            item { SettingsHeader("ダウンロード") }
+            item { SettingsHeader(tr("ダウンロード", "Downloads")) }
             item {
                 SwitchRow(
-                    "Wi-Fi のときだけダウンロード",
-                    summary = "モバイルデータのときは、Wi-Fi につながるまで待ちます",
+                    tr("Wi-Fi のときだけダウンロード", "Download on Wi-Fi only"),
+                    summary = tr("モバイルデータのときは、Wi-Fi につながるまで待ちます", "On mobile data, waits until Wi-Fi is available"),
                     icon = Icons.Default.Wifi,
                     checked = settings.downloadWifiOnly,
                     onCheckedChange = { v -> onChange { it.copy(downloadWifiOnly = v) } },
@@ -284,7 +289,7 @@ fun SettingsScreen(
             }
             item {
                 SettingsRow(
-                    "ダウンロードした曲をすべて削除",
+                    tr("ダウンロードした曲をすべて削除", "Delete all downloaded songs"),
                     summary = downloadSummary,
                     icon = Icons.Default.DeleteOutline,
                     onClick = onDeleteAllDownloads?.let { { dialog = SettingsDialog.DeleteDownloads } },
@@ -292,13 +297,18 @@ fun SettingsScreen(
             }
         }
 
-        item { SettingsHeader("テーマ") }
+        item { SettingsHeader(tr("言語", "Language")) }
         item {
-            SettingsRow("テーマ", summary = settings.themeMode.label, icon = Icons.Default.Contrast, onClick = { dialog = SettingsDialog.Theme })
+            SettingsRow(tr("言語", "Language"), summary = settings.appLanguage.label, icon = Icons.Default.Language, onClick = { dialog = SettingsDialog.Language })
+        }
+
+        item { SettingsHeader(tr("テーマ", "Theme")) }
+        item {
+            SettingsRow(tr("テーマ", "Theme"), summary = settings.themeMode.label, icon = Icons.Default.Contrast, onClick = { dialog = SettingsDialog.Theme })
         }
         item {
             SettingsRow(
-                "ハイライトカラー",
+                tr("ハイライトカラー", "Accent color"),
                 summary = settings.accentColor.label,
                 icon = Icons.Default.Palette,
                 onClick = { dialog = SettingsDialog.PickColor(ColorTarget.Accent) },
@@ -308,19 +318,19 @@ fun SettingsScreen(
         item {
             val seek = settings.seekBarColor
             SettingsRow(
-                "シークバーの色",
-                summary = seek?.label ?: "ハイライトカラーと同じ",
+                tr("シークバーの色", "Seek bar color"),
+                summary = seek?.label ?: tr("ハイライトカラーと同じ", "Same as accent color"),
                 icon = Icons.Default.LinearScale,
                 onClick = { dialog = SettingsDialog.PickColor(ColorTarget.SeekBar) },
                 trailing = { ColorDot((seek ?: settings.accentColor).color(dark), selected = false) },
             )
         }
 
-        item { SettingsHeader("再生画面") }
+        item { SettingsHeader(tr("再生画面", "Player")) }
         item {
             SwitchRow(
-                "巻き戻し・早送りボタン",
-                summary = "再生画面の前の曲・次の曲ボタンの外側に表示します",
+                tr("巻き戻し・早送りボタン", "Rewind & fast-forward buttons"),
+                summary = tr("再生画面の前の曲・次の曲ボタンの外側に表示します", "Shown outside the previous/next buttons on the player"),
                 icon = Icons.Default.FastForward,
                 checked = settings.seekButtons,
                 onCheckedChange = { v -> onChange { it.copy(seekButtons = v) } },
@@ -328,33 +338,33 @@ fun SettingsScreen(
         }
         if (settings.seekButtons) {
             item {
-                SettingsRow("巻き戻す秒数", summary = "${settings.seekBackSeconds}秒", icon = Icons.Default.FastRewind, onClick = { dialog = SettingsDialog.SeekSeconds(forward = false) })
+                SettingsRow(tr("巻き戻す秒数", "Rewind seconds"), summary = tr("${settings.seekBackSeconds}秒", "${settings.seekBackSeconds} s"), icon = Icons.Default.FastRewind, onClick = { dialog = SettingsDialog.SeekSeconds(forward = false) })
             }
             item {
-                SettingsRow("早送りする秒数", summary = "${settings.seekForwardSeconds}秒", icon = Icons.Default.FastForward, onClick = { dialog = SettingsDialog.SeekSeconds(forward = true) })
+                SettingsRow(tr("早送りする秒数", "Fast-forward seconds"), summary = tr("${settings.seekForwardSeconds}秒", "${settings.seekForwardSeconds} s"), icon = Icons.Default.FastForward, onClick = { dialog = SettingsDialog.SeekSeconds(forward = true) })
             }
         }
 
-        item { SettingsHeader("情報") }
-        item { SettingsRow("バージョン", summary = appVersion) }
+        item { SettingsHeader(tr("情報", "About")) }
+        item { SettingsRow(tr("バージョン", "Version"), summary = appVersion) }
         item {
             SwitchRow(
-                "新しいバージョンを通知",
-                summary = "起動したときに GitHub を見て、新しいバージョンがあれば知らせます",
+                tr("新しいバージョンを通知", "Notify about new versions"),
+                summary = tr("起動したときに GitHub を見て、新しいバージョンがあれば知らせます", "Checks GitHub at startup and tells you when a new version is out"),
                 checked = settings.checkUpdates,
                 onCheckedChange = { v -> onChange { it.copy(checkUpdates = v) } },
             )
         }
-        if (onCheckUpdate != null) item { SettingsRow("今すぐ確認", summary = "新しいバージョンがあるか調べます", onClick = onCheckUpdate) }
-        item { SettingsRow("ソースコード", summary = AppInfo.SOURCE_URL.removePrefix("https://") + "（GPL-3.0）") }
-        item { SettingsRow("オープンソースライセンス", summary = "使っているライブラリとそのライセンス", onClick = onOpenLicenses) }
+        if (onCheckUpdate != null) item { SettingsRow(tr("今すぐ確認", "Check now"), summary = tr("新しいバージョンがあるか調べます", "Look for a new version"), onClick = onCheckUpdate) }
+        item { SettingsRow(tr("ソースコード", "Source code"), summary = AppInfo.SOURCE_URL.removePrefix("https://") + tr("（GPL-3.0）", " (GPL-3.0)")) }
+        item { SettingsRow(tr("オープンソースライセンス", "Open source licenses"), summary = tr("使っているライブラリとそのライセンス", "Libraries used and their licenses"), onClick = onOpenLicenses) }
     }
 
     val close = { dialog = null }
     when (val d = dialog) {
         null -> {}
         is SettingsDialog.Quality -> ChoiceDialog(
-            title = "${d.target.label}の音質",
+            title = tr("${d.target.label}の音質", "Audio quality on ${d.target.label}"),
             options = StreamQuality.entries,
             selected = d.target.get(settings),
             label = { it.label },
@@ -363,22 +373,30 @@ fun SettingsScreen(
             onDismiss = close,
         )
         SettingsDialog.DeleteDownloads -> ConfirmDialog(
-            title = "ダウンロードした曲をすべて削除しますか？",
-            text = "$downloadSummary を削除します。ダウンロード中の曲も中止します。",
-            confirmLabel = "削除",
+            title = tr("ダウンロードした曲をすべて削除しますか？", "Delete all downloaded songs?"),
+            text = tr("$downloadSummary を削除します。ダウンロード中の曲も中止します。", "This deletes $downloadSummary and cancels downloads in progress."),
+            confirmLabel = tr("削除", "Delete"),
             onConfirm = { onDeleteAllDownloads?.invoke() },
             onDismiss = close,
         )
         is SettingsDialog.SeekSeconds -> ChoiceDialog(
-            title = if (d.forward) "早送りする秒数" else "巻き戻す秒数",
+            title = if (d.forward) tr("早送りする秒数", "Fast-forward seconds") else tr("巻き戻す秒数", "Rewind seconds"),
             options = SeekSecondsChoices,
             selected = if (d.forward) settings.seekForwardSeconds else settings.seekBackSeconds,
-            label = { "${it}秒" },
+            label = { tr("${it}秒", "${it} s") },
             onSelect = { sec -> onChange { if (d.forward) it.copy(seekForwardSeconds = sec) else it.copy(seekBackSeconds = sec) } },
             onDismiss = close,
         )
+        SettingsDialog.Language -> ChoiceDialog(
+            title = tr("言語", "Language"),
+            options = AppLanguage.entries,
+            selected = settings.appLanguage,
+            label = { it.label },
+            onSelect = { lang -> onChange { it.copy(language = lang) } },
+            onDismiss = close,
+        )
         SettingsDialog.Theme -> ChoiceDialog(
-            title = "テーマ",
+            title = tr("テーマ", "Theme"),
             options = ThemeMode.entries,
             selected = settings.themeMode,
             label = { it.label },
@@ -388,7 +406,7 @@ fun SettingsScreen(
         is SettingsDialog.PickColor -> {
             val accent = d.target == ColorTarget.Accent
             ColorPickerDialog(
-                title = if (accent) "ハイライトカラー" else "シークバーの色",
+                title = if (accent) tr("ハイライトカラー", "Accent color") else tr("シークバーの色", "Seek bar color"),
                 selected = if (accent) settings.accentColor else settings.seekBarColor,
                 dark = dark,
                 // シークバーは「ハイライトカラーと同じ」も選べる
@@ -409,6 +427,7 @@ private sealed interface SettingsDialog {
     data object DeleteDownloads : SettingsDialog
     data class SeekSeconds(val forward: Boolean) : SettingsDialog
     data object Theme : SettingsDialog
+    data object Language : SettingsDialog
     data class PickColor(val target: ColorTarget) : SettingsDialog
 }
 
@@ -448,7 +467,7 @@ private fun ColorPickerDialog(
                     ) {
                         RadioButton(selected = selected == null, onClick = null)
                         Spacer(Modifier.width(12.dp))
-                        Text("ハイライトカラーと同じ", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(tr("ハイライトカラーと同じ", "Same as accent color"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         ColorDot(sameAsAccent.color(dark), selected = false)
                     }
                     Spacer(Modifier.height(8.dp))
@@ -469,14 +488,16 @@ private fun ColorPickerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("閉じる", "Close")) } },
     )
 }
 
-private enum class QualityTarget(val label: String, val icon: ImageVector, val note: String? = null) {
-    Wifi("Wi-Fi", Icons.Default.Wifi),
-    Mobile("モバイルデータ", Icons.Default.SignalCellularAlt),
-    Download("ダウンロード", Icons.Default.Download);
+private enum class QualityTarget(private val labelTr: Tr, val icon: ImageVector, val note: String? = null) {
+    Wifi(Tr("Wi-Fi", "Wi-Fi"), Icons.Default.Wifi),
+    Mobile(Tr("モバイルデータ", "Mobile data"), Icons.Default.SignalCellularAlt),
+    Download(Tr("ダウンロード", "Download"), Icons.Default.Download);
+
+    val label: String get() = labelTr.text
 
     fun get(s: Settings): StreamQuality = when (this) {
         Wifi -> s.qualityWifi
@@ -506,7 +527,7 @@ fun EqualizerScreen(
         if (info == null) {
             item {
                 Text(
-                    "この端末ではイコライザーを使えません",
+                    tr("この端末ではイコライザーを使えません", "The equalizer isn't available on this device"),
                     modifier = Modifier.fillMaxWidth().padding(32.dp),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -524,10 +545,10 @@ private fun LazyListScope.balanceItems(
     onChange: ((Settings) -> Settings) -> Unit,
     onPreview: ((Settings) -> Settings) -> Unit,
 ) {
-    item { SettingsHeader("バランス") }
+    item { SettingsHeader(tr("バランス", "Balance")) }
     item {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("左", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(24.dp))
+            Text(tr("左", "L"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(24.dp))
             ValueSlider(
                 value = settings.balance,
                 onValueChange = { v -> onPreview { it.copy(balance = (v * 20).roundToInt() / 20f) } },
@@ -535,7 +556,7 @@ private fun LazyListScope.balanceItems(
                 valueRange = -1f..1f,
                 modifier = Modifier.weight(1f),
             )
-            Text("右", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.End, modifier = Modifier.width(24.dp))
+            Text(tr("右", "R"), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.End, modifier = Modifier.width(24.dp))
         }
     }
     item {
@@ -546,7 +567,7 @@ private fun LazyListScope.balanceItems(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedButton(onClick = { onChange { it.copy(balance = 0f) } }, enabled = settings.balance != 0f) { Text("中央に戻す") }
+            OutlinedButton(onClick = { onChange { it.copy(balance = 0f) } }, enabled = settings.balance != 0f) { Text(tr("中央に戻す", "Reset to center")) }
         }
     }
 }
@@ -555,9 +576,9 @@ private fun LazyListScope.balanceItems(
 fun balanceLabel(balance: Float): String {
     val percent = (abs(balance) * 100).roundToInt()
     return when {
-        percent == 0 -> "中央"
-        balance < 0 -> "左 $percent%"
-        else -> "右 $percent%"
+        percent == 0 -> tr("中央", "Center")
+        balance < 0 -> tr("左 $percent%", "Left $percent%")
+        else -> tr("右 $percent%", "Right $percent%")
     }
 }
 
@@ -573,12 +594,12 @@ private fun LazyListScope.equalizerItems(
     val enabled = settings.equalizerEnabled
     item {
         SwitchRow(
-            "イコライザーを使う",
+            tr("イコライザーを使う", "Use the equalizer"),
             checked = enabled,
             onCheckedChange = { v -> onChange { it.copy(equalizerEnabled = v) } },
         )
     }
-    item { SettingsHeader("プリセット") }
+    item { SettingsHeader(tr("プリセット", "Presets")) }
     item {
         FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -598,7 +619,7 @@ private fun LazyListScope.equalizerItems(
             }
         }
     }
-    item { SettingsHeader("調整") }
+    item { SettingsHeader(tr("調整", "Adjust")) }
     itemsIndexed(info.bandFrequencies) { i, hz ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(formatHz(hz), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(64.dp))
@@ -629,7 +650,7 @@ private fun LazyListScope.equalizerItems(
             onClick = { onChange { it.copy(equalizerLevels = List(bands) { 0 }, equalizerPreset = -1) } },
             enabled = enabled,
             modifier = Modifier.padding(16.dp),
-        ) { Text("フラットに戻す") }
+        ) { Text(tr("フラットに戻す", "Reset to flat")) }
     }
 }
 

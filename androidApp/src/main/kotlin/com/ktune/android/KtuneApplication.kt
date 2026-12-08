@@ -12,14 +12,23 @@ import com.ktune.android.smb.SmbShares
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.session.AccountStore
 import com.ktune.shared.settings.AppSettings
+import com.ktune.shared.settings.appLanguage
 import com.ktune.shared.settings.lyricsSourceOrder
 import com.ktune.shared.storage.LocalPlaylistStore
 import com.ktune.shared.storage.PinStore
 import com.ktune.shared.youtube.YouTubeMusic
 import com.ktune.shared.youtube.streamSources
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class KtuneApplication : Application() {
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     lateinit var youTube: YouTubeMusic
         private set
     lateinit var accountStore: AccountStore
@@ -66,6 +75,8 @@ class KtuneApplication : Application() {
                 preferSyncedLyricsProvider = { settings.state.value.preferSyncedLyrics }
                 applySession(accountStore.active?.session)
             }
+        // YouTube Music から届く文字も、アプリの表示言語に合わせる
+        appScope.launch { settings.state.map { it.appLanguage }.distinctUntilChanged().collect { youTube.setLanguage(it.code) } }
         audioEffects = AudioEffects(this, settings)
         downloads = AppDownloads(this, youTube, settings)
         smbShares = SmbShares(this)

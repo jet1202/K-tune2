@@ -6,6 +6,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.Song
 import com.ktune.shared.model.SongText
 import com.ktune.shared.player.EndAction
@@ -51,7 +52,7 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            lastError = "再生できませんでした: ${error.cause?.message ?: error.message ?: error.errorCodeName}"
+            lastError = tr("再生できませんでした: ${error.cause?.message ?: error.message ?: error.errorCodeName}", "Couldn't play: ${error.cause?.message ?: error.message ?: error.errorCodeName}")
             refresh()
         }
     }

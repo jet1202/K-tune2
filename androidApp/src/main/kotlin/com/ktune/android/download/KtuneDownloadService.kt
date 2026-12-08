@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.scheduler.PlatformScheduler
 import androidx.media3.exoplayer.scheduler.Scheduler
 import com.ktune.android.KtuneApplication
 import com.ktune.android.R
+import com.ktune.shared.i18n.tr
 
 /** ダウンロードを進めるサービス。アプリを閉じても続き、通知に進み具合を出す。 */
 @UnstableApi
@@ -32,7 +33,7 @@ class KtuneDownloadService : DownloadService(
             this,
             android.R.drawable.stat_sys_download,
             /* contentIntent = */ null,
-            /* message = */ if (notMetRequirements != 0) "Wi-Fi への接続を待っています" else "${downloads.size}曲をダウンロード中",
+            /* message = */ if (notMetRequirements != 0) tr("Wi-Fi への接続を待っています", "Waiting for Wi-Fi") else tr("${downloads.size}曲をダウンロード中", "Downloading ${downloads.size} songs"),
             downloads,
             notMetRequirements,
         )

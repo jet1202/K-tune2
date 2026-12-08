@@ -15,6 +15,7 @@ import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
 import com.hierynomus.smbj.share.File
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.network.NetworkShares
 import com.ktune.shared.network.SmbEntry
 import com.ktune.shared.network.SmbServer
@@ -121,7 +122,7 @@ class SmbShares(context: Context) : NetworkShares {
     /** つないだ共有で処理する。切れていたら1回だけつなぎ直す。 */
     @Synchronized
     private fun <T> withShareBlocking(serverId: String, block: (DiskShare) -> T): T {
-        val server = server(serverId) ?: error("接続先が見つかりません")
+        val server = server(serverId) ?: error(tr("接続先が見つかりません", "Server entry not found"))
         repeat(2) { attempt ->
             val open = opened[serverId]?.takeIf { it.connection.isConnected }
                 ?: connect(server, passwordOf(serverId)).also { opened[serverId] = it }
@@ -132,7 +133,7 @@ class SmbShares(context: Context) : NetworkShares {
                 if (attempt == 1 || e is com.hierynomus.mssmb2.SMBApiException) throw e
             }
         }
-        error("接続できませんでした")
+        error(tr("接続できませんでした", "Couldn't connect"))
     }
 
     private fun connect(server: SmbServer, password: String): Open {
@@ -146,7 +147,7 @@ class SmbShares(context: Context) : NetworkShares {
                 connection.authenticate(AuthenticationContext(server.username.trim(), password.toCharArray(), server.domain.trim().ifBlank { null }))
             }
             val share = session.connectShare(server.share.trim()) as? DiskShare
-                ?: error("「${server.share}」はフォルダの共有ではありません")
+                ?: error(tr("「${server.share}」はフォルダの共有ではありません", "\"${server.share}\" isn't a folder share"))
             return Open(connection, session, share)
         } catch (e: Exception) {
             runCatching { connection.close() }
