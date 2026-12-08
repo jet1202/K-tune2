@@ -47,12 +47,12 @@ fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modi
         Button(onClick = onPlay, enabled = enabled) {
             Icon(Icons.Default.PlayArrow, contentDescription = null)
             Spacer(Modifier.size(4.dp))
-            Text(tr("再生", "Play"))
+            Text(tr("再生", "Play", "تشغيل", "Ludi"))
         }
         FilledTonalButton(onClick = onShuffle, enabled = enabled) {
             Icon(Icons.Default.Shuffle, contentDescription = null)
             Spacer(Modifier.size(4.dp))
-            Text(tr("シャッフル", "Shuffle"))
+            Text(tr("シャッフル", "Shuffle", "ترتيب عشوائي", "Miksi"))
         }
     }
 }
@@ -116,7 +116,7 @@ fun ReorderableCollectionItemScope.DragHandle(
 ) {
     Icon(
         Icons.Default.DragHandle,
-        contentDescription = tr("並べ替え", "Reorder"),
+        contentDescription = tr("並べ替え", "Reorder", "إعادة الترتيب", "Reordigi"),
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.draggableHandle(onDragStarted = { onDragStarted() }, onDragStopped = onDragStopped).then(modifier),
     )

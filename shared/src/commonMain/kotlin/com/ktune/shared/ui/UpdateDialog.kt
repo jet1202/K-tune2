@@ -26,10 +26,10 @@ fun UpdateDialog(
     val uriHandler = LocalUriHandler.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("新しいバージョンがあります", "A new version is available")) },
+        title = { Text(tr("新しいバージョンがあります", "A new version is available", "يتوفر إصدار جديد", "Nova versio disponeblas")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(tr("${update.tag} が公開されています（今のバージョンは $currentVersion）。", "${update.tag} has been released (you have $currentVersion)."))
+                Text(tr("${update.tag} が公開されています（今のバージョンは $currentVersion）。", "${update.tag} has been released (you have $currentVersion).", "صدر ${update.tag} (لديك $currentVersion).", "${update.tag} estas eldonita (vi havas $currentVersion)."))
                 if (update.notes.isNotBlank()) {
                     Text(
                         plainNotes(update.notes),
@@ -44,11 +44,11 @@ fun UpdateDialog(
             TextButton(onClick = {
                 runCatching { uriHandler.openUri(update.url) }
                 onDismiss()
-            }) { Text(tr("ダウンロード", "Download")) }
+            }) { Text(tr("ダウンロード", "Download", "تنزيل", "Elŝuti")) }
         },
         dismissButton = {
-            TextButton(onClick = onSkip) { Text(tr("この版は通知しない", "Skip this version")) }
-            TextButton(onClick = onDismiss) { Text(tr("あとで", "Later")) }
+            TextButton(onClick = onSkip) { Text(tr("この版は通知しない", "Skip this version", "تخطي هذا الإصدار", "Preterlasi ĉi tiun version")) }
+            TextButton(onClick = onDismiss) { Text(tr("あとで", "Later", "لاحقًا", "Poste")) }
         },
     )
 }

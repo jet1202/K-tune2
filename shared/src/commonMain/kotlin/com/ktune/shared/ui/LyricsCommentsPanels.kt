@@ -66,11 +66,11 @@ internal fun LyricsPanel(
     val (state, retry) = rememberLoad(song.videoId) { load(song) }
     when (state) {
         Load.Loading -> CircularProgressIndicator()
-        is Load.Failed -> CenterMessage(tr("歌詞を読み込めませんでした", "Couldn't load lyrics"), retry)
+        is Load.Failed -> CenterMessage(tr("歌詞を読み込めませんでした", "Couldn't load lyrics", "تعذّر تحميل الكلمات", "Ne eblis ŝargi la kantotekston"), retry)
         is Load.Ready -> {
             val lyrics = state.value
             if (lyrics == null || lyrics.isBlank) {
-                CenterMessage(tr("この曲の歌詞は見つかりませんでした", "No lyrics found for this song"))
+                CenterMessage(tr("この曲の歌詞は見つかりませんでした", "No lyrics found for this song", "لم يُعثر على كلمات لهذه الأغنية", "Neniu kantoteksto troviĝis por ĉi tiu kanto"))
             } else {
                 LyricsList(lyrics, positionMs, onSeek)
             }
@@ -136,7 +136,7 @@ private fun LyricsList(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit)
             val uriHandler = LocalUriHandler.current
             val url = lyrics.sourceUrl
             Text(
-                tr("歌詞の提供: ${lyrics.source}", "Lyrics provided by ${lyrics.source}") + if (!lyrics.synced) tr("（再生位置には合わせられません）", " (can't follow playback)") else "",
+                tr("歌詞の提供: ${lyrics.source}", "Lyrics provided by ${lyrics.source}", "الكلمات مقدَّمة من ${lyrics.source}", "Kantoteksto de ${lyrics.source}") + if (!lyrics.synced) tr("（再生位置には合わせられません）", " (can't follow playback)", " (لا تتبع التشغيل)", " (ne povas sekvi la ludadon)") else "",
                 style = MaterialTheme.typography.labelSmall.let {
                     if (url != null) it.copy(textDecoration = TextDecoration.Underline) else it
                 },
@@ -175,7 +175,7 @@ internal fun CommentsPanel(
                 continuation = page.continuation
                 countText = page.countText
             }
-            .onFailure { error = it.message ?: tr("読み込めませんでした", "Couldn't load") }
+            .onFailure { error = it.message ?: tr("読み込めませんでした", "Couldn't load", "تعذّر التحميل", "Ne eblis ŝargi") }
         loading = false
     }
 
@@ -208,8 +208,8 @@ internal fun CommentsPanel(
 
     when {
         comments.isEmpty() && loading -> CircularProgressIndicator()
-        comments.isEmpty() && error != null -> CenterMessage(tr("コメントを読み込めませんでした", "Couldn't load comments")) { attempt++ }
-        comments.isEmpty() -> CenterMessage(tr("コメントはありません（オフになっているか、まだ投稿がありません）", "No comments (they're turned off, or nobody has commented yet)"))
+        comments.isEmpty() && error != null -> CenterMessage(tr("コメントを読み込めませんでした", "Couldn't load comments", "تعذّر تحميل التعليقات", "Ne eblis ŝargi komentojn")) { attempt++ }
+        comments.isEmpty() -> CenterMessage(tr("コメントはありません（オフになっているか、まだ投稿がありません）", "No comments (they're turned off, or nobody has commented yet)", "لا توجد تعليقات (معطّلة، أو لم يعلّق أحد بعد)", "Neniuj komentoj (ili estas malŝaltitaj, aŭ neniu ankoraŭ komentis)"))
         else -> LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -247,7 +247,7 @@ private fun CommentRow(comment: Comment) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.PushPin, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(4.dp))
-                    Text(tr("固定されたコメント", "Pinned comment"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("固定されたコメント", "Pinned comment", "تعليق مثبّت", "Fiksita komento"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Text(
@@ -267,7 +267,7 @@ private fun CommentRow(comment: Comment) {
                         Spacer(Modifier.width(16.dp))
                     }
                     comment.replyCount?.let {
-                        Text(tr("返信 $it 件", "$it replies"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("返信 $it 件", "$it replies", "الردود: $it", "$it respondoj"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -279,6 +279,6 @@ private fun CommentRow(comment: Comment) {
 private fun CenterMessage(text: String, onRetry: (() -> Unit)? = null) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        if (onRetry != null) TextButton(onClick = onRetry) { Text(tr("再読み込み", "Reload")) }
+        if (onRetry != null) TextButton(onClick = onRetry) { Text(tr("再読み込み", "Reload", "إعادة التحميل", "Reŝargi")) }
     }
 }

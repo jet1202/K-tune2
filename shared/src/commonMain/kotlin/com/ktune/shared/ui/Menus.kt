@@ -68,27 +68,27 @@ fun SongMenuButton(
     val actions = LocalSongActions.current
     var open by menuState
     IconButton(onClick = { open = true }) {
-        Icon(Icons.Default.MoreVert, contentDescription = tr("メニュー", "Menu"))
+        Icon(Icons.Default.MoreVert, contentDescription = tr("メニュー", "Menu", "القائمة", "Menuo"))
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        MenuItem(tr("次に再生", "Play next"), Icons.AutoMirrored.Filled.PlaylistPlay) { open = false; actions.playNext(listOf(song)) }
-        MenuItem(tr("再生キューに追加", "Add to queue"), Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; actions.addToQueue(listOf(song)) }
-        MenuItem(tr("プレイリストに追加", "Add to playlist"), Icons.Default.LibraryAdd) { open = false; actions.addToPlaylist(listOf(song)) }
+        MenuItem(tr("次に再生", "Play next", "تشغيل التالي", "Ludi poste"), Icons.AutoMirrored.Filled.PlaylistPlay) { open = false; actions.playNext(listOf(song)) }
+        MenuItem(tr("再生キューに追加", "Add to queue", "إضافة إلى قائمة التشغيل", "Aldoni al la vico"), Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; actions.addToQueue(listOf(song)) }
+        MenuItem(tr("プレイリストに追加", "Add to playlist", "إضافة إلى قائمة", "Aldoni al ludlisto"), Icons.Default.LibraryAdd) { open = false; actions.addToPlaylist(listOf(song)) }
         onRemoveFromPlaylist?.let { remove ->
-            MenuItem(tr("このプレイリストから削除", "Remove from this playlist"), Icons.Default.PlaylistRemove) { open = false; remove() }
+            MenuItem(tr("このプレイリストから削除", "Remove from this playlist", "إزالة من هذه القائمة", "Forigi el ĉi tiu ludlisto"), Icons.Default.PlaylistRemove) { open = false; remove() }
         }
         LocalDownloadStates.current?.let { states ->
             val entry = states[song.videoId]
             when (entry?.status) {
                 null, DownloadStatus.Failed ->
-                    MenuItem(if (entry == null) tr("ダウンロード", "Download") else tr("ダウンロードをやり直す", "Retry download"), Icons.Default.Download) {
+                    MenuItem(if (entry == null) tr("ダウンロード", "Download", "تنزيل", "Elŝuti") else tr("ダウンロードをやり直す", "Retry download", "إعادة محاولة التنزيل", "Reprovi elŝuton"), Icons.Default.Download) {
                         open = false; actions.download(listOf(song))
                     }
-                DownloadStatus.Completed -> MenuItem(tr("ダウンロードを削除", "Remove download"), Icons.Default.DeleteOutline) { open = false; actions.removeDownload(song) }
-                else -> MenuItem(tr("ダウンロードを中止", "Cancel download"), Icons.Default.Close) { open = false; actions.removeDownload(song) }
+                DownloadStatus.Completed -> MenuItem(tr("ダウンロードを削除", "Remove download", "إزالة التنزيل", "Forigi elŝuton"), Icons.Default.DeleteOutline) { open = false; actions.removeDownload(song) }
+                else -> MenuItem(tr("ダウンロードを中止", "Cancel download", "إلغاء التنزيل", "Nuligi elŝuton"), Icons.Default.Close) { open = false; actions.removeDownload(song) }
             }
         }
-        MenuItem(tr("曲の情報", "Song info"), Icons.Default.Info) { open = false; actions.showInfo(song) }
+        MenuItem(tr("曲の情報", "Song info", "معلومات الأغنية", "Informoj pri la kanto"), Icons.Default.Info) { open = false; actions.showInfo(song) }
     }
 }
 
@@ -103,14 +103,14 @@ fun CollectionMenuButton(
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
-        Icon(Icons.Default.MoreVert, contentDescription = tr("メニュー", "Menu"))
+        Icon(Icons.Default.MoreVert, contentDescription = tr("メニュー", "Menu", "القائمة", "Menuo"))
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        MenuItem(tr("次に再生", "Play next"), Icons.AutoMirrored.Filled.PlaylistPlay) { open = false; onPlayNext() }
-        MenuItem(tr("再生キューに追加", "Add to queue"), Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; onAddToQueue() }
-        MenuItem(tr("再生キューに追加（シャッフル）", "Add to queue (shuffled)"), Icons.Default.Shuffle) { open = false; onAddToQueueShuffled() }
-        onAddToPlaylist?.let { add -> MenuItem(tr("プレイリストに追加", "Add to playlist"), Icons.Default.LibraryAdd) { open = false; add() } }
-        onDownloadAll?.let { download -> MenuItem(tr("すべてダウンロード", "Download all"), Icons.Default.Download) { open = false; download() } }
+        MenuItem(tr("次に再生", "Play next", "تشغيل التالي", "Ludi poste"), Icons.AutoMirrored.Filled.PlaylistPlay) { open = false; onPlayNext() }
+        MenuItem(tr("再生キューに追加", "Add to queue", "إضافة إلى قائمة التشغيل", "Aldoni al la vico"), Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; onAddToQueue() }
+        MenuItem(tr("再生キューに追加（シャッフル）", "Add to queue (shuffled)", "إضافة إلى قائمة التشغيل (عشوائيًا)", "Aldoni al la vico (miksite)"), Icons.Default.Shuffle) { open = false; onAddToQueueShuffled() }
+        onAddToPlaylist?.let { add -> MenuItem(tr("プレイリストに追加", "Add to playlist", "إضافة إلى قائمة", "Aldoni al ludlisto"), Icons.Default.LibraryAdd) { open = false; add() } }
+        onDownloadAll?.let { download -> MenuItem(tr("すべてダウンロード", "Download all", "تنزيل الكل", "Elŝuti ĉiujn"), Icons.Default.Download) { open = false; download() } }
     }
 }
 
@@ -118,16 +118,16 @@ fun CollectionMenuButton(
 fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("閉じる", "Close")) } },
-        title = { Text(tr("曲の情報", "Song info")) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("閉じる", "Close", "إغلاق", "Fermi")) } },
+        title = { Text(tr("曲の情報", "Song info", "معلومات الأغنية", "Informoj pri la kanto")) },
         text = {
             SelectionContainer {
                 Column {
-                    InfoLine(tr("タイトル", "Title"), song.title)
-                    InfoLine(tr("アーティスト", "Artist"), song.artists.ifBlank { tr("不明", "Unknown") })
-                    song.album?.let { InfoLine(tr("アルバム", "Album"), it) }
-                    song.durationText?.let { InfoLine(tr("長さ", "Length"), it) }
-                    InfoLine(tr("動画ID", "Video ID"), song.videoId)
+                    InfoLine(tr("タイトル", "Title", "العنوان", "Titolo"), song.title)
+                    InfoLine(tr("アーティスト", "Artist", "الفنان", "Artisto"), song.artists.ifBlank { tr("不明", "Unknown", "غير معروف", "Nekonata") })
+                    song.album?.let { InfoLine(tr("アルバム", "Album", "الألبوم", "Albumo"), it) }
+                    song.durationText?.let { InfoLine(tr("長さ", "Length", "المدة", "Daŭro"), it) }
+                    InfoLine(tr("動画ID", "Video ID", "معرّف الفيديو", "ID de la filmeto"), song.videoId)
                     InfoLine("URL", "https://music.youtube.com/watch?v=${song.videoId}")
                 }
             }

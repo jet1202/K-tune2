@@ -27,8 +27,8 @@ internal object ExtraParsers {
             synced = false,
             source = listOfNotNull("YouTube Music", footer).joinToString(" ・ "),
             details = listOfNotNull(
-                tr("取得元", "Source") to "YouTube Music",
-                footer?.let { tr("歌詞の提供", "Lyrics provided by") to it },
+                tr("取得元", "Source", "المصدر", "Fonto") to "YouTube Music",
+                footer?.let { tr("歌詞の提供", "Lyrics provided by", "الكلمات مقدَّمة من", "Kantoteksto de") to it },
             ),
         )
     }

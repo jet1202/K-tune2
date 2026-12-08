@@ -52,7 +52,7 @@ class AndroidPlayerController(context: Context, private val settings: AppSetting
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            lastError = tr("再生できませんでした: ${error.cause?.message ?: error.message ?: error.errorCodeName}", "Couldn't play: ${error.cause?.message ?: error.message ?: error.errorCodeName}")
+            lastError = tr("再生できませんでした: ${error.cause?.message ?: error.message ?: error.errorCodeName}", "Couldn't play: ${error.cause?.message ?: error.message ?: error.errorCodeName}", "تعذّر التشغيل: ${error.cause?.message ?: error.message ?: error.errorCodeName}", "Ne eblis ludi: ${error.cause?.message ?: error.message ?: error.errorCodeName}")
             refresh()
         }
     }

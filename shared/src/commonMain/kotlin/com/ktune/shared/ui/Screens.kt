@@ -97,7 +97,7 @@ fun HomeScreen(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(tr("ホーム", "Home"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(tr("ホーム", "Home", "الرئيسية", "Hejmo"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             accountButton()
         }
         when (load) {
@@ -153,14 +153,14 @@ fun LibraryScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Text(
-            tr("ライブラリ", "Library"),
+            tr("ライブラリ", "Library", "المكتبة", "Biblioteko"),
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
         )
         PrimaryTabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("YouTube Music") }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(tr("ローカル", "Local")) }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(tr("ローカル", "Local", "محلي", "Lokaj")) }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         when (tab) {
             0 -> YouTubeLibrary(isLoggedIn, pins, load, onRetry, onLogin, onOpen, contentPadding)
@@ -185,7 +185,7 @@ private fun YouTubeLibrary(
 ) {
     LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
         if (pins.isNotEmpty()) {
-            item { SectionTitle(tr("ピン止め", "Pin")) }
+            item { SectionTitle(tr("ピン止め", "Pin", "تثبيت", "Fiksi")) }
             items(pins, key = { "pin-${it.browseId}" }) { CollectionRow(it, pinned = true, onClick = { onOpen(it) }) }
         }
         if (!isLoggedIn) {
@@ -195,12 +195,12 @@ private fun YouTubeLibrary(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        tr("YouTube Music にログインすると、プレイリストや高く評価した曲を表示できます。", "Log in to YouTube Music to see your playlists and liked songs."),
+                        tr("YouTube Music にログインすると、プレイリストや高く評価した曲を表示できます。", "Log in to YouTube Music to see your playlists and liked songs.", "سجّل الدخول إلى YouTube Music لعرض قوائمك والأغاني التي أعجبتك.", "Ensalutu al YouTube Music por vidi viajn ludlistojn kaj ŝatatajn kantojn."),
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(16.dp))
-                    Button(onClick = onLogin) { Text(tr("ログイン", "Log in")) }
+                    Button(onClick = onLogin) { Text(tr("ログイン", "Log in", "تسجيل الدخول", "Ensaluti")) }
                 }
             }
             return@LazyColumn
@@ -209,7 +209,7 @@ private fun YouTubeLibrary(
             Load.Loading -> item { Loading(Modifier.height(240.dp)) }
             is Load.Failed -> item { ErrorMessage(load.message, onRetry, Modifier.height(240.dp)) }
             is Load.Ready -> {
-                item { SectionTitle(tr("プレイリスト", "Playlists")) }
+                item { SectionTitle(tr("プレイリスト", "Playlists", "القوائم", "Ludlistoj")) }
                 items(load.value, key = { it.browseId }) { CollectionRow(it, pinned = false, onClick = { onOpen(it) }) }
             }
         }
@@ -224,7 +224,7 @@ private fun CollectionRow(item: MusicItem.CollectionItem, pinned: Boolean, onCli
         onClick = onClick,
         artwork = { Artwork(item.thumbnailUrl, 56.dp) },
         trailing = if (pinned) {
-            { Icon(Icons.Default.PushPin, contentDescription = tr("ピン止め中", "Pinned"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+            { Icon(Icons.Default.PushPin, contentDescription = tr("ピン止め中", "Pinned", "مثبّتة", "Fiksitaj"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
         } else null,
     )
 }
@@ -249,10 +249,10 @@ private fun LocalLibrary(
     val pending = entries.orEmpty().filter { it.status != DownloadStatus.Completed }
     val songs = done.map { it.song }
     LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
-        item { SectionTitle(tr("プレイリスト", "Playlists")) }
+        item { SectionTitle(tr("プレイリスト", "Playlists", "القوائم", "Ludlistoj")) }
         item {
             TwoLineRow(
-                title = tr("新しいプレイリスト", "New playlist"),
+                title = tr("新しいプレイリスト", "New playlist", "قائمة جديدة", "Nova ludlisto"),
                 subtitle = "",
                 onClick = onCreatePlaylist,
                 titleColor = MaterialTheme.colorScheme.primary,
@@ -262,17 +262,17 @@ private fun LocalLibrary(
         items(playlists, key = { "lp-${it.id}" }) { p -> LocalPlaylistRow(p, onClick = { onOpenPlaylist(p) }) }
 
         if (smbServers != null) {
-            item { SectionTitle(tr("共有フォルダ", "Shared folders")) }
+            item { SectionTitle(tr("共有フォルダ", "Shared folders", "المجلدات المشتركة", "Komunaj dosierujoj")) }
             item { SmbServerRows(smbServers, onOpenSmb, onEditSmb, onAddSmb) }
         }
 
-        item { SectionTitle(tr("ダウンロード", "Downloads")) }
+        item { SectionTitle(tr("ダウンロード", "Downloads", "التنزيلات", "Elŝutoj")) }
         if (entries == null) {
-            item { LocalMessage(tr("この環境ではダウンロードできません", "Downloads aren't available here")) }
+            item { LocalMessage(tr("この環境ではダウンロードできません", "Downloads aren't available here", "التنزيلات غير متاحة هنا", "Elŝutoj ne disponeblas ĉi tie")) }
             return@LazyColumn
         }
         if (entries.isEmpty()) {
-            item { LocalMessage(tr("ダウンロードした曲がここに表示されます。曲やプレイリストのメニューから「ダウンロード」を選んでください。", "Downloaded songs appear here. Choose \"Download\" from a song or playlist menu.")) }
+            item { LocalMessage(tr("ダウンロードした曲がここに表示されます。曲やプレイリストのメニューから「ダウンロード」を選んでください。", "Downloaded songs appear here. Choose \"Download\" from a song or playlist menu.", "تظهر الأغاني المنزّلة هنا. اختر «تنزيل» من قائمة أغنية أو قائمة تشغيل.", "Elŝutitaj kantoj aperas ĉi tie. Elektu „Elŝuti“ en la menuo de kanto aŭ ludlisto.")) }
             return@LazyColumn
         }
         item {
@@ -289,7 +289,7 @@ private fun LocalLibrary(
         if (pending.isNotEmpty()) {
             item {
                 Text(
-                    tr("ダウンロード中（${pending.size}曲）", "Downloading (${pending.size} songs)"),
+                    tr("ダウンロード中（${pending.size}曲）", "Downloading (${pending.size} songs)", "جارٍ التنزيل (الأغاني: ${pending.size})", "Elŝutante (${pending.size} kantojn)"),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
@@ -329,10 +329,10 @@ private fun PendingDownloadRow(entry: DownloadEntry, onRetry: (Song) -> Unit) {
             Text(entry.song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 when (entry.status) {
-                    DownloadStatus.Queued -> tr("順番を待っています", "Waiting in line")
-                    DownloadStatus.WaitingForNetwork -> tr("Wi-Fi への接続を待っています", "Waiting for Wi-Fi")
-                    DownloadStatus.Downloading -> entry.progress?.let { tr("ダウンロード中 ${(it * 100).toInt()}%", "Downloading ${(it * 100).toInt()}%") } ?: tr("ダウンロード中", "Downloading")
-                    DownloadStatus.Failed -> tr("失敗しました（タップでやり直す）", "Failed (tap to retry)")
+                    DownloadStatus.Queued -> tr("順番を待っています", "Waiting in line", "في الانتظار", "Atendas en vico")
+                    DownloadStatus.WaitingForNetwork -> tr("Wi-Fi への接続を待っています", "Waiting for Wi-Fi", "بانتظار Wi-Fi", "Atendas Wi-Fi")
+                    DownloadStatus.Downloading -> entry.progress?.let { tr("ダウンロード中 ${(it * 100).toInt()}%", "Downloading ${(it * 100).toInt()}%", "جارٍ التنزيل ${(it * 100).toInt()}%", "Elŝutante ${(it * 100).toInt()}%") } ?: tr("ダウンロード中", "Downloading", "جارٍ التنزيل", "Elŝutante")
+                    DownloadStatus.Failed -> tr("失敗しました（タップでやり直す）", "Failed (tap to retry)", "فشل (اضغط لإعادة المحاولة)", "Malsukcesis (tuŝetu por reprovi)")
                     DownloadStatus.Completed -> ""
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -353,7 +353,7 @@ private fun PendingDownloadRow(entry: DownloadEntry, onRetry: (Song) -> Unit) {
 /** ダウンロードし終えた曲の数と大きさ（「12曲・45.6 MB」）。 */
 fun downloadSummary(entries: List<DownloadEntry>): String {
     val done = entries.filter { it.status == DownloadStatus.Completed }
-    return tr("${done.size}曲・${formatBytes(done.sumOf { it.bytes })}", "${done.size} songs · ${formatBytes(done.sumOf { it.bytes })}")
+    return tr("${done.size}曲・${formatBytes(done.sumOf { it.bytes })}", "${done.size} songs · ${formatBytes(done.sumOf { it.bytes })}", "الأغاني: ${done.size} · ${formatBytes(done.sumOf { it.bytes })}", "${done.size} kantoj · ${formatBytes(done.sumOf { it.bytes })}")
 }
 
 // ---------------- プレイリスト / アルバム ----------------
@@ -426,7 +426,7 @@ fun CollectionScreen(
                 if (songs.isEmpty()) {
                     item {
                         Text(
-                            tr("再生できる曲がありません", "No playable songs"),
+                            tr("再生できる曲がありません", "No playable songs", "لا توجد أغانٍ قابلة للتشغيل", "Neniuj ludeblaj kantoj"),
                             modifier = Modifier.fillMaxWidth().padding(24.dp),
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

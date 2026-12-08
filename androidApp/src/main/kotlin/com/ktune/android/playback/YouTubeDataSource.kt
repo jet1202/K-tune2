@@ -61,7 +61,7 @@ class YouTubeDataSource(
 
     override fun open(dataSpec: DataSpec): Long {
         uri = dataSpec.uri
-        val videoId = dataSpec.uri.lastPathSegment ?: throw IOException(tr("曲IDがありません: ${dataSpec.uri}", "Missing song ID: ${dataSpec.uri}"))
+        val videoId = dataSpec.uri.lastPathSegment ?: throw IOException(tr("曲IDがありません: ${dataSpec.uri}", "Missing song ID: ${dataSpec.uri}", "معرّف الأغنية مفقود: ${dataSpec.uri}", "Mankas ID de kanto: ${dataSpec.uri}"))
         songFromUri(dataSpec.uri)?.let(youTube::rememberSong)
         transferInitializing(dataSpec)
 
@@ -87,7 +87,7 @@ class YouTubeDataSource(
         val resolved = try {
             runBlocking { resolve(videoId) }
         } catch (e: Exception) {
-            throw IOException(tr("再生URLを取得できませんでした: ${e.message}", "Couldn't get the playback URL: ${e.message}"), e)
+            throw IOException(tr("再生URLを取得できませんでした: ${e.message}", "Couldn't get the playback URL: ${e.message}", "تعذّر الحصول على رابط التشغيل: ${e.message}", "Ne eblis akiri la ludan URL: ${e.message}"), e)
         }
         stream = resolved
         end = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.position + dataSpec.length else resolved.contentLength ?: -1L
@@ -96,7 +96,7 @@ class YouTubeDataSource(
 
     private fun openChunk() {
         upstream?.close()
-        val s = stream ?: throw IOException(tr("ストリームが未解決です", "Stream not resolved"))
+        val s = stream ?: throw IOException(tr("ストリームが未解決です", "Stream not resolved", "لم يُحدَّد البث", "Fluo ne solvita"))
         val length = if (end >= 0) minOf(s.chunkSize, end - position) else C.LENGTH_UNSET.toLong()
         val source = httpFactory.createDataSource().apply {
             s.headers.forEach { (k, v) -> setRequestProperty(k, v) }
@@ -117,7 +117,7 @@ class YouTubeDataSource(
         if (chunkRemaining == 0L) openChunk()
 
         val toRead = if (chunkRemaining > 0) minOf(length.toLong(), chunkRemaining).toInt() else length
-        val read = (upstream ?: throw IOException(tr("開く前に読もうとしました", "Tried to read before opening"))).read(buffer, offset, toRead)
+        val read = (upstream ?: throw IOException(tr("開く前に読もうとしました", "Tried to read before opening", "محاولة قراءة قبل الفتح", "Provis legi antaŭ malfermo"))).read(buffer, offset, toRead)
         if (read == C.RESULT_END_OF_INPUT) {
             // サーバーが範囲の途中で切った場合は、続きから取り直す
             if (end >= 0 && position < end && reopenCount++ < 3) {

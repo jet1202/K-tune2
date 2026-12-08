@@ -102,7 +102,7 @@ fun SongRow(
                 if (LocalDownloadStates.current?.get(song.videoId)?.status == DownloadStatus.Completed) {
                     Icon(
                         Icons.Default.DownloadDone,
-                        contentDescription = tr("ダウンロード済み", "Downloaded"),
+                        contentDescription = tr("ダウンロード済み", "Downloaded", "منزّلة", "Elŝutita"),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp).padding(end = 2.dp),
                     )
@@ -187,7 +187,7 @@ fun ErrorMessage(message: String, onRetry: () -> Unit, modifier: Modifier = Modi
     ) {
         Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.size(12.dp))
-        Button(onClick = onRetry) { Text(tr("再読み込み", "Reload")) }
+        Button(onClick = onRetry) { Text(tr("再読み込み", "Reload", "إعادة التحميل", "Reŝargi")) }
     }
 }
 
@@ -199,7 +199,7 @@ fun AccountAvatar(account: AccountInfo?, size: Dp, modifier: Modifier = Modifier
     if (account == null) {
         Icon(
             Icons.Default.AccountCircle,
-            contentDescription = tr("アカウント", "Account"),
+            contentDescription = tr("アカウント", "Account", "الحساب", "Konto"),
             modifier = modifier.size(size),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -219,7 +219,7 @@ fun AccountAvatar(account: AccountInfo?, size: Dp, modifier: Modifier = Modifier
             val px = with(LocalDensity.current) { size.roundToPx() }
             AsyncImage(
                 model = remember(account.photoUrl, px) { thumbnailUrl(account.photoUrl, px) },
-                contentDescription = tr("アカウント", "Account"),
+                contentDescription = tr("アカウント", "Account", "الحساب", "Konto"),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )

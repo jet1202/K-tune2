@@ -100,11 +100,13 @@ fun MiniPlayer(state: PlayerState, controller: PlayerController, onExpand: () ->
     Surface(tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
         Column {
             val progress = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f
-            LinearProgressIndicator(
-                progress = { progress.coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                color = LocalSeekBarColor.current.takeOrElse { MaterialTheme.colorScheme.primary },
-            )
+            ForceLtr {
+                LinearProgressIndicator(
+                    progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                    color = LocalSeekBarColor.current.takeOrElse { MaterialTheme.colorScheme.primary },
+                )
+            }
             Row(
                 Modifier.fillMaxWidth().clickable(onClick = onExpand).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -123,7 +125,7 @@ fun MiniPlayer(state: PlayerState, controller: PlayerController, onExpand: () ->
                 }
                 PlayPauseButton(state, controller, small = true)
                 IconButton(onClick = controller::next, enabled = state.hasNext) {
-                    Icon(Icons.Default.SkipNext, contentDescription = tr("次の曲", "Next"))
+                    Icon(Icons.Default.SkipNext, contentDescription = tr("次の曲", "Next", "التالي", "Sekva"))
                 }
             }
         }
@@ -141,14 +143,14 @@ private fun PlayPauseButton(state: PlayerState, controller: PlayerController, sm
             if (state.isBuffering) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             } else {
-                Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = tr("再生/一時停止", "Play/pause"))
+                Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = tr("再生/一時停止", "Play/pause", "تشغيل/إيقاف مؤقت", "Ludi/paŭzi"))
             }
         }
     } else {
         FilledIconButton(onClick = controller::togglePlayPause, modifier = Modifier.size(72.dp)) {
             Icon(
                 if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = tr("再生/一時停止", "Play/pause"),
+                contentDescription = tr("再生/一時停止", "Play/pause", "تشغيل/إيقاف مؤقت", "Ludi/paŭzi"),
                 modifier = Modifier.size(40.dp),
             )
         }
@@ -185,14 +187,14 @@ fun NowPlayingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onCollapse) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = tr("閉じる", "Close")) }
+                IconButton(onClick = onCollapse) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = tr("閉じる", "Close", "إغلاق", "Fermi")) }
                 Text(
                     when (panel) {
-                        NowPlayingPanel.Artwork -> tr("再生中", "Now playing")
-                        NowPlayingPanel.Details -> tr("詳細", "Details")
-                        NowPlayingPanel.Lyrics -> tr("歌詞", "Lyrics")
-                        NowPlayingPanel.Comments -> tr("コメント", "Comments")
-                        NowPlayingPanel.Queue -> tr("再生キュー", "Queue")
+                        NowPlayingPanel.Artwork -> tr("再生中", "Now playing", "قيد التشغيل", "Nun ludata")
+                        NowPlayingPanel.Details -> tr("詳細", "Details", "التفاصيل", "Detaloj")
+                        NowPlayingPanel.Lyrics -> tr("歌詞", "Lyrics", "الكلمات", "Kantoteksto")
+                        NowPlayingPanel.Comments -> tr("コメント", "Comments", "التعليقات", "Komentoj")
+                        NowPlayingPanel.Queue -> tr("再生キュー", "Queue", "قائمة التشغيل", "Vico")
                     },
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
@@ -208,10 +210,10 @@ fun NowPlayingScreen(
                     }
                     NowPlayingPanel.Lyrics ->
                         if (loadLyrics != null) LyricsPanel(song, state.positionMs, controller::seekTo, loadLyrics)
-                        else Text(tr("この環境では歌詞を表示できません", "Lyrics aren't available here"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Text(tr("この環境では歌詞を表示できません", "Lyrics aren't available here", "الكلمات غير متاحة هنا", "Kantotekstoj ne disponeblas ĉi tie"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     NowPlayingPanel.Comments ->
                         if (loadComments != null && loadMoreComments != null) CommentsPanel(song.videoId, loadComments, loadMoreComments)
-                        else Text(tr("この環境ではコメントを表示できません", "Comments aren't available here"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Text(tr("この環境ではコメントを表示できません", "Comments aren't available here", "التعليقات غير متاحة هنا", "Komentoj ne disponeblas ĉi tie"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     NowPlayingPanel.Artwork -> Artwork(
                         song.thumbnailUrl,
                         320.dp,
@@ -240,9 +242,9 @@ fun NowPlayingScreen(
             }
 
             Spacer(Modifier.height(8.dp))
-            SeekBar(state, controller)
+            ForceLtr { SeekBar(state, controller) }
 
-            Row(
+            ForceLtr { Row(
                 Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
@@ -253,15 +255,15 @@ fun NowPlayingScreen(
                         enabled = state.durationMs > 0,
                         modifier = Modifier.size(56.dp),
                     ) {
-                        Box(Modifier.semantics { contentDescription = tr("${settings.seekBackSeconds}秒戻す", "Back ${settings.seekBackSeconds} seconds") }) { SeekIcon(forward = false, seconds = settings.seekBackSeconds) }
+                        Box(Modifier.semantics { contentDescription = tr("${settings.seekBackSeconds}秒戻す", "Back ${settings.seekBackSeconds} seconds", "رجوع ${settings.seekBackSeconds} ث", "${settings.seekBackSeconds} sekundojn reen") }) { SeekIcon(forward = false, seconds = settings.seekBackSeconds) }
                     }
                 }
                 IconButton(onClick = controller::previous, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = tr("前の曲", "Previous"), modifier = Modifier.size(36.dp))
+                    Icon(Icons.Default.SkipPrevious, contentDescription = tr("前の曲", "Previous", "السابق", "Antaŭa"), modifier = Modifier.size(36.dp))
                 }
                 PlayPauseButton(state, controller, small = false)
                 IconButton(onClick = controller::next, enabled = state.hasNext, modifier = Modifier.size(56.dp)) {
-                    Icon(Icons.Default.SkipNext, contentDescription = tr("次の曲", "Next"), modifier = Modifier.size(36.dp))
+                    Icon(Icons.Default.SkipNext, contentDescription = tr("次の曲", "Next", "التالي", "Sekva"), modifier = Modifier.size(36.dp))
                 }
                 if (settings.seekButtons) {
                     IconButton(
@@ -269,20 +271,20 @@ fun NowPlayingScreen(
                         enabled = state.durationMs > 0,
                         modifier = Modifier.size(56.dp),
                     ) {
-                        Box(Modifier.semantics { contentDescription = tr("${settings.seekForwardSeconds}秒進める", "Forward ${settings.seekForwardSeconds} seconds") }) { SeekIcon(forward = true, seconds = settings.seekForwardSeconds) }
+                        Box(Modifier.semantics { contentDescription = tr("${settings.seekForwardSeconds}秒進める", "Forward ${settings.seekForwardSeconds} seconds", "تقديم ${settings.seekForwardSeconds} ث", "${settings.seekForwardSeconds} sekundojn antaŭen") }) { SeekIcon(forward = true, seconds = settings.seekForwardSeconds) }
                     }
                 }
-            }
+            } }
 
             // 下部オプション
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                BottomOption(tr("詳細", "Details"), Icons.Outlined.Info, panel == NowPlayingPanel.Details) { toggle(NowPlayingPanel.Details) }
-                BottomOption(tr("コメント", "Comments"), Icons.AutoMirrored.Outlined.Comment, panel == NowPlayingPanel.Comments) { toggle(NowPlayingPanel.Comments) }
-                BottomOption(tr("再生デバイス", "Output device"), Icons.Default.Speaker, false) {
-                    onOutputDevice?.invoke() ?: onMessage(tr("この環境では再生デバイスを選べません", "Can't choose an output device here"))
+                BottomOption(tr("詳細", "Details", "التفاصيل", "Detaloj"), Icons.Outlined.Info, panel == NowPlayingPanel.Details) { toggle(NowPlayingPanel.Details) }
+                BottomOption(tr("コメント", "Comments", "التعليقات", "Komentoj"), Icons.AutoMirrored.Outlined.Comment, panel == NowPlayingPanel.Comments) { toggle(NowPlayingPanel.Comments) }
+                BottomOption(tr("再生デバイス", "Output device", "جهاز الإخراج", "Eliga aparato"), Icons.Default.Speaker, false) {
+                    onOutputDevice?.invoke() ?: onMessage(tr("この環境では再生デバイスを選べません", "Can't choose an output device here", "لا يمكن اختيار جهاز الإخراج هنا", "Ne eblas elekti eligan aparaton ĉi tie"))
                 }
-                BottomOption(tr("歌詞", "Lyrics"), Icons.Default.Lyrics, panel == NowPlayingPanel.Lyrics) { toggle(NowPlayingPanel.Lyrics) }
-                BottomOption(tr("再生キュー", "Queue"), Icons.AutoMirrored.Filled.QueueMusic, panel == NowPlayingPanel.Queue) { toggle(NowPlayingPanel.Queue) }
+                BottomOption(tr("歌詞", "Lyrics", "الكلمات", "Kantoteksto"), Icons.Default.Lyrics, panel == NowPlayingPanel.Lyrics) { toggle(NowPlayingPanel.Lyrics) }
+                BottomOption(tr("再生キュー", "Queue", "قائمة التشغيل", "Vico"), Icons.AutoMirrored.Filled.QueueMusic, panel == NowPlayingPanel.Queue) { toggle(NowPlayingPanel.Queue) }
             }
         }
     }
@@ -305,88 +307,88 @@ private fun DetailsPanel(
     }
     SelectionContainer {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-            DetailsHeader(tr("曲", "Song"))
-            InfoLine(tr("タイトル", "Title"), song.title)
-            InfoLine(tr("アーティスト", "Artist"), song.artists.ifBlank { tr("不明", "Unknown") })
-            song.album?.let { InfoLine(tr("アルバム", "Album"), it) }
-            song.durationText?.let { InfoLine(tr("長さ", "Length"), it) }
+            DetailsHeader(tr("曲", "Song", "الأغنية", "Kanto"))
+            InfoLine(tr("タイトル", "Title", "العنوان", "Titolo"), song.title)
+            InfoLine(tr("アーティスト", "Artist", "الفنان", "Artisto"), song.artists.ifBlank { tr("不明", "Unknown", "غير معروف", "Nekonata") })
+            song.album?.let { InfoLine(tr("アルバム", "Album", "الألبوم", "Albumo"), it) }
+            song.durationText?.let { InfoLine(tr("長さ", "Length", "المدة", "Daŭro"), it) }
             val smb = SmbSongs.parse(song.videoId)
-            if (smb != null) InfoLine(tr("場所（共有フォルダ）", "Location (shared folder)"), smb.second.replace('/', '\\')) else InfoLine(tr("動画ID", "Video ID"), song.videoId)
+            if (smb != null) InfoLine(tr("場所（共有フォルダ）", "Location (shared folder)", "الموقع (مجلد مشترك)", "Loko (komuna dosierujo)"), smb.second.replace('/', '\\')) else InfoLine(tr("動画ID", "Video ID", "معرّف الفيديو", "ID de la filmeto"), song.videoId)
 
-            DetailsHeader(tr("音質", "Audio quality"))
-            if (details != null) InfoLine(tr("再生元", "Playing from"), if (smb != null) tr("共有フォルダ（SMB）", "Shared folder (SMB)") else if (details.offline) tr("ダウンロードした曲", "Downloaded song") else tr("ストリーミング", "Streaming"))
+            DetailsHeader(tr("音質", "Audio quality", "جودة الصوت", "Sonkvalito"))
+            if (details != null) InfoLine(tr("再生元", "Playing from", "التشغيل من", "Ludata el"), if (smb != null) tr("共有フォルダ（SMB）", "Shared folder (SMB)", "مجلد مشترك (SMB)", "Komuna dosierujo (SMB)") else if (details.offline) tr("ダウンロードした曲", "Downloaded song", "أغنية منزّلة", "Elŝutita kanto") else tr("ストリーミング", "Streaming", "بث", "Fluigo"))
             if (smb != null) {
-                details?.sampleRateHz?.let { InfoLine(tr("サンプルレート", "Sample rate"), formatSampleRate(it)) }
-                details?.channelCount?.let { InfoLine(tr("音源のチャンネル", "Source channels"), channelLabel(it)) }
+                details?.sampleRateHz?.let { InfoLine(tr("サンプルレート", "Sample rate", "معدل العينة", "Specimena rapido"), formatSampleRate(it)) }
+                details?.channelCount?.let { InfoLine(tr("音源のチャンネル", "Source channels", "قنوات المصدر", "Fontaj kanaloj"), channelLabel(it)) }
             } else if (stream == null) {
-                InfoLine(tr("音源", "Audio"), tr("読み込み中…", "Loading…"))
+                InfoLine(tr("音源", "Audio", "الصوت", "Sono"), tr("読み込み中…", "Loading…", "جارٍ التحميل…", "Ŝargante…"))
             } else {
-                stream.sourceLabel?.let { InfoLine(tr("取得元", "Source"), it) }
-                stream.sourceVideoId?.let { InfoLine(tr("使った動画", "Video used"), tr("$it（同じ曲の別の版）", "$it (another version of the same song)")) }
-                InfoLine(tr("音質の設定", "Quality setting"), StreamQuality.entries.firstOrNull { it.name == stream.quality }?.label ?: tr("不明", "Unknown"))
-                InfoLine(tr("形式", "Format"), formatName(stream.mimeType, stream.codecs))
-                stream.bitrate?.let { InfoLine(tr("ビットレート", "Bitrate"), "${(it + 500) / 1000} kbps") }
-                (details.sampleRateHz ?: stream.sampleRate)?.let { InfoLine(tr("サンプルレート", "Sample rate"), formatSampleRate(it)) }
-                details.channelCount?.let { InfoLine(tr("音源のチャンネル", "Source channels"), channelLabel(it)) }
-                InfoLine(tr("itag / クライアント", "itag / client"), listOfNotNull(stream.itag?.toString(), stream.clientName).joinToString(" / ").ifBlank { tr("不明", "Unknown") })
+                stream.sourceLabel?.let { InfoLine(tr("取得元", "Source", "المصدر", "Fonto"), it) }
+                stream.sourceVideoId?.let { InfoLine(tr("使った動画", "Video used", "الفيديو المستخدم", "Uzita filmeto"), tr("$it（同じ曲の別の版）", "$it (another version of the same song)", "$it (نسخة أخرى من الأغنية نفسها)", "$it (alia versio de la sama kanto)")) }
+                InfoLine(tr("音質の設定", "Quality setting", "إعداد الجودة", "Kvalita agordo"), StreamQuality.entries.firstOrNull { it.name == stream.quality }?.label ?: tr("不明", "Unknown", "غير معروف", "Nekonata"))
+                InfoLine(tr("形式", "Format", "التنسيق", "Formato"), formatName(stream.mimeType, stream.codecs))
+                stream.bitrate?.let { InfoLine(tr("ビットレート", "Bitrate", "معدل البت", "Bitrapido"), "${(it + 500) / 1000} kbps") }
+                (details.sampleRateHz ?: stream.sampleRate)?.let { InfoLine(tr("サンプルレート", "Sample rate", "معدل العينة", "Specimena rapido"), formatSampleRate(it)) }
+                details.channelCount?.let { InfoLine(tr("音源のチャンネル", "Source channels", "قنوات المصدر", "Fontaj kanaloj"), channelLabel(it)) }
+                InfoLine(tr("itag / クライアント", "itag / client", "itag / العميل", "itag / kliento"), listOfNotNull(stream.itag?.toString(), stream.clientName).joinToString(" / ").ifBlank { tr("不明", "Unknown", "غير معروف", "Nekonata") })
             }
 
-            DetailsHeader(tr("音量の正規化", "Volume normalization"))
+            DetailsHeader(tr("音量の正規化", "Volume normalization", "توحيد مستوى الصوت", "Normigo de laŭteco"))
             InfoLine(
-                tr("曲の音量（基準との差）", "Song loudness (vs. reference)"),
+                tr("曲の音量（基準との差）", "Song loudness (vs. reference)", "علوّ الأغنية (مقارنةً بالمرجع)", "Laŭteco de la kanto (kompare kun la referenco)"),
                 when {
-                    smb != null -> tr("情報なし（共有フォルダの曲）", "No data (shared folder song)")
-                    stream == null -> tr("読み込み中…", "Loading…")
-                    stream.loudnessDb == null -> tr("情報なし", "No data")
+                    smb != null -> tr("情報なし（共有フォルダの曲）", "No data (shared folder song)", "لا توجد بيانات (أغنية من مجلد مشترك)", "Neniuj datumoj (kanto el komuna dosierujo)")
+                    stream == null -> tr("読み込み中…", "Loading…", "جارٍ التحميل…", "Ŝargante…")
+                    stream.loudnessDb == null -> tr("情報なし", "No data", "لا توجد بيانات", "Neniuj datumoj")
                     else -> signedDb(stream.loudnessDb)
                 },
             )
             InfoLine(
-                tr("調整した量", "Adjustment"),
+                tr("調整した量", "Adjustment", "مقدار الضبط", "Alĝustigo"),
                 when {
-                    !settings.normalizeVolume -> tr("オフ（調整していません）", "Off (not adjusted)")
-                    smb != null -> tr("調整していません（音量の情報なし）", "Not adjusted (no loudness data)")
-                    stream == null -> tr("読み込み中…", "Loading…")
-                    details.gainDb == null -> tr("調整していません（音量の情報なし）", "Not adjusted (no loudness data)")
-                    details.gainLimited -> tr("${signedDb(details.gainDb)}（上限で打ち切り）", "${signedDb(details.gainDb)} (capped at the limit)")
+                    !settings.normalizeVolume -> tr("オフ（調整していません）", "Off (not adjusted)", "متوقف (بلا ضبط)", "Malŝaltita (ne alĝustigita)")
+                    smb != null -> tr("調整していません（音量の情報なし）", "Not adjusted (no loudness data)", "بلا ضبط (لا توجد بيانات علوّ)", "Ne alĝustigita (neniuj laŭtecaj datumoj)")
+                    stream == null -> tr("読み込み中…", "Loading…", "جارٍ التحميل…", "Ŝargante…")
+                    details.gainDb == null -> tr("調整していません（音量の情報なし）", "Not adjusted (no loudness data)", "بلا ضبط (لا توجد بيانات علوّ)", "Ne alĝustigita (neniuj laŭtecaj datumoj)")
+                    details.gainLimited -> tr("${signedDb(details.gainDb)}（上限で打ち切り）", "${signedDb(details.gainDb)} (capped at the limit)", "${signedDb(details.gainDb)} (عند الحد الأقصى)", "${signedDb(details.gainDb)} (limigita)")
                     else -> signedDb(details.gainDb)
                 },
             )
             InfoLine(
-                tr("音量の一定化（1曲の中）", "Steady volume (within a song)"),
+                tr("音量の一定化（1曲の中）", "Steady volume (within a song)", "ثبات الصوت (داخل الأغنية)", "Stabila laŭteco (ene de kanto)"),
                 when {
-                    !settings.stableVolume -> tr("オフ", "Off")
-                    details?.stableGainDb == null -> tr("オン", "On")
-                    else -> tr("オン（今 ${signedDb(details.stableGainDb)}）", "On (now ${signedDb(details.stableGainDb)})")
+                    !settings.stableVolume -> tr("オフ", "Off", "متوقف", "Malŝaltita")
+                    details?.stableGainDb == null -> tr("オン", "On", "مفعّل", "Ŝaltita")
+                    else -> tr("オン（今 ${signedDb(details.stableGainDb)}）", "On (now ${signedDb(details.stableGainDb)})", "مفعّل (الآن ${signedDb(details.stableGainDb)})", "Ŝaltita (nun ${signedDb(details.stableGainDb)})")
                 },
             )
 
             if (loadLyrics != null) {
-                DetailsHeader(tr("歌詞", "Lyrics"))
+                DetailsHeader(tr("歌詞", "Lyrics", "الكلمات", "Kantoteksto"))
                 val result = lyricsState
                 val lyrics = result?.getOrNull()
                 when {
-                    result == null -> InfoLine(tr("取得元", "Source"), tr("読み込み中…", "Loading…"))
-                    result.isFailure -> InfoLine(tr("取得元", "Source"), tr("読み込めませんでした", "Couldn't load"))
+                    result == null -> InfoLine(tr("取得元", "Source", "المصدر", "Fonto"), tr("読み込み中…", "Loading…", "جارٍ التحميل…", "Ŝargante…"))
+                    result.isFailure -> InfoLine(tr("取得元", "Source", "المصدر", "Fonto"), tr("読み込めませんでした", "Couldn't load", "تعذّر التحميل", "Ne eblis ŝargi"))
                     lyrics == null || lyrics.isBlank ->
-                        InfoLine(tr("取得元", "Source"), tr("見つかりませんでした（設定の「歌詞の取得元」で有効なものを探しました）", "Not found (searched the sources enabled in \"Lyrics sources\")"))
+                        InfoLine(tr("取得元", "Source", "المصدر", "Fonto"), tr("見つかりませんでした（設定の「歌詞の取得元」で有効なものを探しました）", "Not found (searched the sources enabled in \"Lyrics sources\")", "لم يُعثر عليها (بُحث في المصادر المفعّلة في «مصادر الكلمات»)", "Ne trovita (serĉis en la fontoj ŝaltitaj en „Fontoj de kantotekstoj“)"))
                     else -> {
                         lyrics.details.forEach { (label, value) -> InfoLine(label, value) }
-                        InfoLine(tr("種類", "Type"), if (lyrics.synced) tr("同期歌詞（再生位置に合わせて表示）", "Synced lyrics (follow playback)") else tr("歌詞のみ（再生位置には合わせられません）", "Plain lyrics (can't follow playback)"))
-                        InfoLine(tr("行数", "Lines"), tr("${lyrics.lines.count { it.text.isNotBlank() }} 行", "${lyrics.lines.count { it.text.isNotBlank() }} lines"))
+                        InfoLine(tr("種類", "Type", "النوع", "Tipo"), if (lyrics.synced) tr("同期歌詞（再生位置に合わせて表示）", "Synced lyrics (follow playback)", "كلمات متزامنة (تتبع التشغيل)", "Sinkronigita kantoteksto (sekvas la ludadon)") else tr("歌詞のみ（再生位置には合わせられません）", "Plain lyrics (can't follow playback)", "كلمات فقط (لا تتبع التشغيل)", "Simpla kantoteksto (ne povas sekvi la ludadon)"))
+                        InfoLine(tr("行数", "Lines", "الأسطر", "Linioj"), tr("${lyrics.lines.count { it.text.isNotBlank() }} 行", "${lyrics.lines.count { it.text.isNotBlank() }} lines", "الأسطر: ${lyrics.lines.count { it.text.isNotBlank() }}", "${lyrics.lines.count { it.text.isNotBlank() }} linioj"))
                     }
                 }
             }
 
-            DetailsHeader(tr("出力", "Output"))
-            InfoLine(tr("ステレオ／モノラル", "Stereo / mono"), if (settings.mono) tr("モノラル", "Mono") else tr("ステレオ", "Stereo"))
-            InfoLine(tr("バランス", "Balance"), balanceLabel(settings.balance))
+            DetailsHeader(tr("出力", "Output", "الإخراج", "Eligo"))
+            InfoLine(tr("ステレオ／モノラル", "Stereo / mono", "ستيريو / أحادي", "Stereo / mono"), if (settings.mono) tr("モノラル", "Mono", "أحادي", "Mono") else tr("ステレオ", "Stereo", "ستيريو", "Stereo"))
+            InfoLine(tr("バランス", "Balance", "التوازن", "Balanco"), balanceLabel(settings.balance))
             InfoLine(
-                tr("イコライザー", "Equalizer"),
+                tr("イコライザー", "Equalizer", "المعادل", "Egaligilo"),
                 when {
-                    equalizer == null -> tr("この端末では使えません", "Not available on this device")
-                    !settings.equalizerEnabled -> tr("オフ", "Off")
-                    else -> equalizer.presetNames.getOrNull(settings.equalizerPreset)?.let { tr("オン（$it）", "On ($it)") } ?: tr("オン（カスタム）", "On (custom)")
+                    equalizer == null -> tr("この端末では使えません", "Not available on this device", "غير متاح على هذا الجهاز", "Ne disponebla en ĉi tiu aparato")
+                    !settings.equalizerEnabled -> tr("オフ", "Off", "متوقف", "Malŝaltita")
+                    else -> equalizer.presetNames.getOrNull(settings.equalizerPreset)?.let { tr("オン（$it）", "On ($it)", "مفعّل ($it)", "Ŝaltita ($it)") } ?: tr("オン（カスタム）", "On (custom)", "مفعّل (مخصّص)", "Ŝaltita (propra)")
                 },
             )
         }
@@ -415,15 +417,15 @@ private fun formatName(mimeType: String?, codecs: String?): String {
                 else -> c
             }
         }
-    return listOfNotNull(codec, container?.let { tr("（$it）", " ($it)") }).joinToString("").ifBlank { tr("不明", "Unknown") }
+    return listOfNotNull(codec, container?.let { tr("（$it）", " ($it)", " ($it)", " ($it)") }).joinToString("").ifBlank { tr("不明", "Unknown", "غير معروف", "Nekonata") }
 }
 
 private fun formatSampleRate(hz: Int): String =
     if (hz % 1000 == 0) "${hz / 1000} kHz" else "${(hz / 100) / 10.0} kHz"
 
 private fun channelLabel(count: Int): String = when (count) {
-    1 -> tr("モノラル（1ch）", "Mono (1ch)")
-    2 -> tr("ステレオ（2ch）", "Stereo (2ch)")
+    1 -> tr("モノラル（1ch）", "Mono (1ch)", "أحادي (1ch)", "Mono (1ch)")
+    2 -> tr("ステレオ（2ch）", "Stereo (2ch)", "ستيريو (2ch)", "Stereo (2ch)")
     else -> "${count}ch"
 }
 
@@ -444,7 +446,7 @@ private fun RepeatButton(state: PlayerState, controller: PlayerController) {
     IconButton(onClick = { controller.setRepeatOne(!state.repeatOne) }) {
         Icon(
             Icons.Default.RepeatOne,
-            contentDescription = if (state.repeatOne) tr("1曲リピート（オン）", "Repeat one (on)") else tr("1曲リピート（オフ）", "Repeat one (off)"),
+            contentDescription = if (state.repeatOne) tr("1曲リピート（オン）", "Repeat one (on)", "تكرار أغنية واحدة (مفعّل)", "Ripeti unu (ŝaltita)") else tr("1曲リピート（オフ）", "Repeat one (off)", "تكرار أغنية واحدة (متوقف)", "Ripeti unu (malŝaltita)"),
             tint = if (state.repeatOne) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -507,12 +509,12 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
     }
     if (confirmClear) {
         ConfirmDialog(
-            title = tr("キューをすべて削除しますか？", "Clear the whole queue?"),
-            text = tr("再生中の曲以外の${state.queue.size - 1}曲をキューから削除します。", "This removes ${state.queue.size - 1} songs from the queue, keeping the one that's playing."),
-            confirmLabel = tr("削除", "Delete"),
+            title = tr("キューをすべて削除しますか？", "Clear the whole queue?", "مسح قائمة التشغيل بالكامل؟", "Ĉu malplenigi la tutan vicon?"),
+            text = tr("再生中の曲以外の${state.queue.size - 1}曲をキューから削除します。", "This removes ${state.queue.size - 1} songs from the queue, keeping the one that's playing.", "سيؤدي هذا إلى إزالة الأغاني من قائمة التشغيل (${state.queue.size - 1}) مع إبقاء الأغنية قيد التشغيل.", "Tio forigos ${state.queue.size - 1} kantojn el la vico, krom la nun ludata."),
+            confirmLabel = tr("削除", "Delete", "حذف", "Forigi"),
             onConfirm = {
                 controller.clearQueue()
-                onMessage(tr("キューを削除しました", "Queue cleared"))
+                onMessage(tr("キューを削除しました", "Queue cleared", "مُسحت قائمة التشغيل", "Vico malplenigita"))
             },
             onDismiss = { confirmClear = false },
         )
@@ -521,7 +523,7 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                tr("${state.queue.size}曲", "${state.queue.size} songs"),
+                tr("${state.queue.size}曲", "${state.queue.size} songs", "الأغاني: ${state.queue.size}", "${state.queue.size} kantoj"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 // 英語の「328 songs」が2行に折り返さないようにする
@@ -531,20 +533,20 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
             Spacer(Modifier.weight(1f))
             EndActionMenu(state.endAction, controller::setEndAction)
             RepeatButton(state, controller)
-            IconButton(onClick = { controller.shuffleQueue(); onMessage(tr("キューをシャッフルしました", "Queue shuffled")) }) {
-                Icon(Icons.Default.Shuffle, contentDescription = tr("すべてシャッフル", "Shuffle all"))
+            IconButton(onClick = { controller.shuffleQueue(); onMessage(tr("キューをシャッフルしました", "Queue shuffled", "رُتّبت قائمة التشغيل عشوائيًا", "Vico miksita")) }) {
+                Icon(Icons.Default.Shuffle, contentDescription = tr("すべてシャッフル", "Shuffle all", "ترتيب الكل عشوائيًا", "Miksi ĉiujn"))
             }
             IconButton(
                 onClick = {
                     controller.removeDuplicates()
-                    onMessage(tr("重複している${duplicateCount}曲を削除しました", "Removed ${duplicateCount} duplicate songs"))
+                    onMessage(tr("重複している${duplicateCount}曲を削除しました", "Removed ${duplicateCount} duplicate songs", "أُزيلت الأغاني المكررة (${duplicateCount})", "Forigis ${duplicateCount} duoblajn kantojn"))
                 },
                 enabled = duplicateCount > 0,
             ) {
-                Icon(Icons.Default.FilterNone, contentDescription = tr("重複を削除", "Remove duplicates"))
+                Icon(Icons.Default.FilterNone, contentDescription = tr("重複を削除", "Remove duplicates", "إزالة المكررات", "Forigi duoblaĵojn"))
             }
             IconButton(onClick = { confirmClear = true }, enabled = state.queue.size > 1) {
-                Icon(Icons.Default.DeleteSweep, contentDescription = tr("キューをすべて削除", "Clear queue"))
+                Icon(Icons.Default.DeleteSweep, contentDescription = tr("キューをすべて削除", "Clear queue", "مسح قائمة التشغيل", "Malplenigi la vicon"))
             }
         }
         LazyColumn(
@@ -592,7 +594,7 @@ private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessa
                             }
                             if (entry.key != currentKey) {
                                 IconButton(onClick = { controller.removeQueueItem(index) }) {
-                                    Icon(Icons.Default.Close, contentDescription = tr("キューから削除", "Remove from queue"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(Icons.Default.Close, contentDescription = tr("キューから削除", "Remove from queue", "إزالة من قائمة التشغيل", "Forigi el la vico"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             } else {
                                 Spacer(Modifier.width(48.dp))
@@ -617,7 +619,7 @@ private fun EndActionMenu(current: EndAction, onSelect: (EndAction) -> Unit) {
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(
-                tr("キューの最後まで再生したら", "When the queue ends"),
+                tr("キューの最後まで再生したら", "When the queue ends", "عند انتهاء قائمة التشغيل", "Kiam la vico finiĝas"),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -641,9 +643,9 @@ private fun endActionIcon(action: EndAction): ImageVector = when (action) {
 }
 
 private fun endActionShortLabel(action: EndAction): String = when (action) {
-    EndAction.Stop -> tr("停止", "Stop")
-    EndAction.RepeatQueue -> tr("繰り返す", "Repeat")
-    EndAction.Autoplay -> tr("似た曲を再生", "Play similar")
+    EndAction.Stop -> tr("停止", "Stop", "إيقاف", "Haltigi")
+    EndAction.RepeatQueue -> tr("繰り返す", "Repeat", "تكرار", "Ripeti")
+    EndAction.Autoplay -> tr("似た曲を再生", "Play similar", "تشغيل المشابه", "Ludi similajn")
 }
 
 /** 巻き戻し・早送りのアイコン。円い矢印の中に秒数を書く。 */

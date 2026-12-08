@@ -49,7 +49,7 @@ class SongDataSource private constructor(
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-        checkNotNull(current) { tr("開く前に読もうとしました", "Tried to read before opening") }.read(buffer, offset, length)
+        checkNotNull(current) { tr("開く前に読もうとしました", "Tried to read before opening", "محاولة قراءة قبل الفتح", "Provis legi antaŭ malfermo") }.read(buffer, offset, length)
 
     override fun getUri(): Uri? = current?.uri
 

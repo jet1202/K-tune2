@@ -62,7 +62,7 @@ fun LyricsSourcesScreen(
     val order = settings.lyricsSourceOrder
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
-            SourcesIntro(tr("上から順に歌詞を探します。オフにした取得元は使いません。歌詞を探すとき、取得元には再生中の曲の曲名・アーティスト名・長さを送ります。", "Lyrics are searched from top to bottom. Sources that are off aren't used. When searching, the song's title, artist and length are sent to the source."))
+            SourcesIntro(tr("上から順に歌詞を探します。オフにした取得元は使いません。歌詞を探すとき、取得元には再生中の曲の曲名・アーティスト名・長さを送ります。", "Lyrics are searched from top to bottom. Sources that are off aren't used. When searching, the song's title, artist and length are sent to the source.", "يُبحث عن الكلمات من الأعلى إلى الأسفل. لا تُستخدم المصادر المتوقفة. عند البحث يُرسَل عنوان الأغنية واسم الفنان والمدة إلى المصدر.", "Kantotekstoj estas serĉataj de supre malsupren. Malŝaltitaj fontoj ne estas uzataj. Dum serĉado, la titolo, artisto kaj daŭro de la kanto estas senditaj al la fonto."))
         }
         itemsIndexed(order, key = { _, e -> e.id }) { index, entry ->
             SourceRow(
@@ -75,11 +75,11 @@ fun LyricsSourcesScreen(
                 onMove = { delta -> onChange { it.copy(lyricsSources = it.lyricsSourceOrder.move(index, delta)) } },
             )
         }
-        item { SettingsHeader(tr("選び方", "Selection")) }
+        item { SettingsHeader(tr("選び方", "Selection", "طريقة الاختيار", "Elekto")) }
         item {
             SwitchRow(
-                tr("同期歌詞を優先", "Prefer synced lyrics"),
-                summary = tr("オンにすると、上の取得元に同期していない歌詞しかないときは、下の取得元の同期歌詞（再生位置に合わせて流れる歌詞）を使います", "When on, if a higher source only has unsynced lyrics, synced lyrics (that follow playback) from a lower source are used instead"),
+                tr("同期歌詞を優先", "Prefer synced lyrics", "تفضيل الكلمات المتزامنة", "Preferi sinkronigitajn kantotekstojn"),
+                summary = tr("オンにすると、上の取得元に同期していない歌詞しかないときは、下の取得元の同期歌詞（再生位置に合わせて流れる歌詞）を使います", "When on, if a higher source only has unsynced lyrics, synced lyrics (that follow playback) from a lower source are used instead", "عند التفعيل، إذا كان لدى مصدر أعلى كلمات غير متزامنة فقط، تُستخدم بدلًا منها كلمات متزامنة (تتبع التشغيل) من مصدر أدنى", "Kiam ŝaltita, se pli alta fonto havas nur nesinkronigitan kantotekston, oni uzas anstataŭe sinkronigitan kantotekston (kiu sekvas la ludadon) el pli malalta fonto"),
                 icon = Icons.Default.Lyrics,
                 checked = settings.preferSyncedLyrics,
                 onCheckedChange = { v -> onChange { it.copy(preferSyncedLyrics = v) } },
@@ -103,8 +103,8 @@ fun SongSourcesScreen(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
             SourcesIntro(
-                tr("上から順に試し、取得できたものを再生します。オフにした取得元は使いません。", "Sources are tried from top to bottom and the first that works is played. Sources that are off aren't used. ") +
-                    tr("変更は次に読み込む曲から使われます（ダウンロード済みの曲は、ダウンロードしたときの音声のままです）。", "Changes apply from the next song loaded (downloaded songs keep the audio they were downloaded with)."),
+                tr("上から順に試し、取得できたものを再生します。オフにした取得元は使いません。", "Sources are tried from top to bottom and the first that works is played. Sources that are off aren't used. ", "تُجرَّب المصادر من الأعلى إلى الأسفل ويُشغَّل أول ما ينجح. لا تُستخدم المصادر المتوقفة. ", "Fontoj estas provataj de supre malsupren, kaj la unua funkcianta estas ludata. Malŝaltitaj fontoj ne estas uzataj. ") +
+                    tr("変更は次に読み込む曲から使われます（ダウンロード済みの曲は、ダウンロードしたときの音声のままです）。", "Changes apply from the next song loaded (downloaded songs keep the audio they were downloaded with).", "تسري التغييرات بدءًا من الأغنية التالية التي تُحمَّل (تحتفظ الأغاني المنزّلة بالصوت الذي نُزّلت به).", "Ŝanĝoj validas ekde la sekva ŝargita kanto (elŝutitaj kantoj konservas la sonon, kun kiu ili estis elŝutitaj)."),
             )
         }
         itemsIndexed(order, key = { _, e -> e.id }) { index, entry ->
@@ -122,7 +122,7 @@ fun SongSourcesScreen(
             )
         }
         item {
-            SettingsRow(tr("アドオンを追加", "Add add-on"), summary = tr("音声を返すサーバーの URL を登録します", "Register the URL of a server that returns audio"), icon = Icons.Default.Add, onClick = { adding = true })
+            SettingsRow(tr("アドオンを追加", "Add add-on", "إضافة إضافة", "Aldoni aldonaĵon"), summary = tr("音声を返すサーバーの URL を登録します", "Register the URL of a server that returns audio", "سجّل رابط خادم يعيد الصوت", "Registru la URL de servilo, kiu redonas sonon"), icon = Icons.Default.Add, onClick = { adding = true })
         }
     }
 
@@ -151,9 +151,9 @@ fun SongSourcesScreen(
     }
     deleting?.let { target ->
         ConfirmDialog(
-            title = tr("アドオンを削除", "Delete add-on"),
-            text = tr("「${target.name}」を削除しますか？", "Delete \"${target.name}\"?"),
-            confirmLabel = tr("削除", "Delete"),
+            title = tr("アドオンを削除", "Delete add-on", "حذف الإضافة", "Forigi aldonaĵon"),
+            text = tr("「${target.name}」を削除しますか？", "Delete \"${target.name}\"?", "حذف «${target.name}»؟", "Ĉu forigi „${target.name}“?"),
+            confirmLabel = tr("削除", "Delete", "حذف", "Forigi"),
             onConfirm = {
                 onChange { s ->
                     s.copy(
@@ -210,15 +210,15 @@ private fun SourceRow(
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             if (onEdit != null || onDelete != null) {
                 Row {
-                    onEdit?.let { TextButton(onClick = it) { Icon(Icons.Default.Edit, null); Spacer(Modifier.width(4.dp)); Text(tr("編集", "Edit")) } }
-                    onDelete?.let { TextButton(onClick = it) { Icon(Icons.Default.Delete, null); Spacer(Modifier.width(4.dp)); Text(tr("削除", "Delete")) } }
+                    onEdit?.let { TextButton(onClick = it) { Icon(Icons.Default.Edit, null); Spacer(Modifier.width(4.dp)); Text(tr("編集", "Edit", "تعديل", "Redakti")) } }
+                    onDelete?.let { TextButton(onClick = it) { Icon(Icons.Default.Delete, null); Spacer(Modifier.width(4.dp)); Text(tr("削除", "Delete", "حذف", "Forigi")) } }
                 }
             }
         }
         Switch(checked = enabled, onCheckedChange = onEnabled)
         Column {
-            IconButton(onClick = { onMove(-1) }, enabled = index > 0) { Icon(Icons.Default.KeyboardArrowUp, tr("上へ", "Move up")) }
-            IconButton(onClick = { onMove(1) }, enabled = index < count - 1) { Icon(Icons.Default.KeyboardArrowDown, tr("下へ", "Move down")) }
+            IconButton(onClick = { onMove(-1) }, enabled = index > 0) { Icon(Icons.Default.KeyboardArrowUp, tr("上へ", "Move up", "نقل لأعلى", "Movi supren")) }
+            IconButton(onClick = { onMove(1) }, enabled = index < count - 1) { Icon(Icons.Default.KeyboardArrowDown, tr("下へ", "Move down", "نقل لأسفل", "Movi malsupren")) }
         }
     }
 }
@@ -230,10 +230,10 @@ private fun AddonDialog(initial: SongAddon?, onDismiss: () -> Unit, onSave: (nam
     val urlOk = url.trim().let { it.startsWith("https://") || it.startsWith("http://") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) tr("アドオンを追加", "Add add-on") else tr("アドオンを編集", "Edit add-on")) },
+        title = { Text(if (initial == null) tr("アドオンを追加", "Add add-on", "إضافة إضافة", "Aldoni aldonaĵon") else tr("アドオンを編集", "Edit add-on", "تعديل الإضافة", "Redakti aldonaĵon")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(tr("名前", "Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, label = { Text(tr("名前", "Name", "الاسم", "Nomo")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     url,
                     { url = it },
@@ -246,7 +246,7 @@ private fun AddonDialog(initial: SongAddon?, onDismiss: () -> Unit, onSave: (nam
                 )
                 Text(SongAddonSpec.HELP, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    tr("登録したサーバーには、再生する曲の ID・曲名・アーティスト名などが送られます。信頼できるものだけを登録してください。", "The server receives the ID, title, artist and other details of songs you play. Only register servers you trust."),
+                    tr("登録したサーバーには、再生する曲の ID・曲名・アーティスト名などが送られます。信頼できるものだけを登録してください。", "The server receives the ID, title, artist and other details of songs you play. Only register servers you trust.", "يتلقى الخادم المعرّف والعنوان واسم الفنان وتفاصيل أخرى للأغاني التي تشغّلها. لا تسجّل إلا الخوادم التي تثق بها.", "La servilo ricevas la ID-on, titolon, artiston kaj aliajn detalojn de kantoj, kiujn vi ludas. Registru nur servilojn, al kiuj vi fidas."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -254,11 +254,11 @@ private fun AddonDialog(initial: SongAddon?, onDismiss: () -> Unit, onSave: (nam
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(name.trim().ifBlank { tr("アドオン", "Add-on") }, url.trim()) },
+                onClick = { onSave(name.trim().ifBlank { tr("アドオン", "Add-on", "إضافة", "Aldonaĵo") }, url.trim()) },
                 enabled = urlOk,
-            ) { Text(tr("保存", "Save")) }
+            ) { Text(tr("保存", "Save", "حفظ", "Konservi")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("キャンセル", "Cancel")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("キャンセル", "Cancel", "إلغاء", "Nuligi")) } },
     )
 }
 

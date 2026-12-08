@@ -126,12 +126,12 @@ class LrcLib(private val http: HttpClient) {
     private fun JsonObject.toLyrics(durationSec: Int?): Lyrics? {
         if (stringOrNull("instrumental") == "true") return null
         val details = buildList {
-            add(tr("取得元", "Source") to tr("LRCLIB（lrclib.net）", "LRCLIB (lrclib.net)"))
+            add(tr("取得元", "Source", "المصدر", "Fonto") to tr("LRCLIB（lrclib.net）", "LRCLIB (lrclib.net)", "LRCLIB (lrclib.net)", "LRCLIB (lrclib.net)"))
             val entry = listOfNotNull(stringOrNull("trackName"), stringOrNull("artistName")).joinToString(" / ")
-            if (entry.isNotBlank()) add(tr("LRCLIB の登録", "LRCLIB entry") to entry)
-            stringOrNull("albumName")?.let { add(tr("登録のアルバム", "Listed album") to it) }
-            doubleOrNull("duration")?.let { add(tr("登録の長さ", "Listed length") to LyricsMatch.durationText(it.toInt(), durationSec)) }
-            doubleOrNull("id")?.let { add(tr("LRCLIB の ID", "LRCLIB ID") to it.toLong().toString()) }
+            if (entry.isNotBlank()) add(tr("LRCLIB の登録", "LRCLIB entry", "إدخال LRCLIB", "Ero en LRCLIB") to entry)
+            stringOrNull("albumName")?.let { add(tr("登録のアルバム", "Listed album", "الألبوم المسجّل", "Registrita albumo") to it) }
+            doubleOrNull("duration")?.let { add(tr("登録の長さ", "Listed length", "المدة المسجّلة", "Registrita daŭro") to LyricsMatch.durationText(it.toInt(), durationSec)) }
+            doubleOrNull("id")?.let { add(tr("LRCLIB の ID", "LRCLIB ID", "معرّف LRCLIB", "ID en LRCLIB") to it.toLong().toString()) }
         }
         stringOrNull("syncedLyrics")?.let { lrc ->
             val lines = LrcParser.parse(lrc)

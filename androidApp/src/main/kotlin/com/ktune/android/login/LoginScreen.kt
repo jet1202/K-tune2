@@ -57,14 +57,14 @@ fun LoginScreen(onLoggedIn: (AuthSession) -> Unit, onCancel: () -> Unit) {
         if (finished) return
         val cookie = CookieManager.getInstance().getCookie(WebLogin.MUSIC_ORIGIN)
         if (cookie == null || !WebLogin.isLoggedInCookie(cookie)) {
-            message = tr("まだログインが完了していません", "You haven't finished logging in yet")
+            message = tr("まだログインが完了していません", "You haven't finished logging in yet", "لم تُكمل تسجيل الدخول بعد", "Vi ankoraŭ ne finis ensaluti")
             return
         }
         view.evaluateJavascript(WebLogin.READ_CONFIG_JS) { raw ->
             if (finished) return@evaluateJavascript
             val session = WebLogin.session(cookie, unwrapJsResult(raw))
             if (session == null) {
-                message = tr("ログイン情報を読み取れませんでした。ページの読み込み後に「完了」を押してください", "Couldn't read the login. Press \"Done\" after the page has loaded")
+                message = tr("ログイン情報を読み取れませんでした。ページの読み込み後に「完了」を押してください", "Couldn't read the login. Press \"Done\" after the page has loaded", "تعذّرت قراءة بيانات الدخول. اضغط «تم» بعد تحميل الصفحة", "Ne eblis legi la ensaluton. Premu „Farite“ post kiam la paĝo ŝargiĝis")
                 return@evaluateJavascript
             }
             finished = true
@@ -79,13 +79,13 @@ fun LoginScreen(onLoggedIn: (AuthSession) -> Unit, onCancel: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(tr("YouTube Music にログイン", "Log in to YouTube Music")) },
+                title = { Text(tr("YouTube Music にログイン", "Log in to YouTube Music", "تسجيل الدخول إلى YouTube Music", "Ensaluti al YouTube Music")) },
                 navigationIcon = {
-                    IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("戻る", "Back")) }
+                    IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("戻る", "Back", "رجوع", "Reen")) }
                 },
                 actions = {
                     if (onMusicPage) {
-                        TextButton(onClick = { webView?.let(::tryExtract) }) { Text(tr("完了", "Done")) }
+                        TextButton(onClick = { webView?.let(::tryExtract) }) { Text(tr("完了", "Done", "تم", "Farite")) }
                     }
                 },
             )

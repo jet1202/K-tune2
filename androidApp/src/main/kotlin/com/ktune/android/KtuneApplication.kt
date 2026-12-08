@@ -76,7 +76,7 @@ class KtuneApplication : Application() {
                 applySession(accountStore.active?.session)
             }
         // YouTube Music から届く文字も、アプリの表示言語に合わせる
-        appScope.launch { settings.state.map { it.appLanguage }.distinctUntilChanged().collect { youTube.setLanguage(it.code) } }
+        appScope.launch { settings.state.map { it.appLanguage }.distinctUntilChanged().collect { youTube.setLanguage(it.youTubeCode) } }
         audioEffects = AudioEffects(this, settings)
         downloads = AppDownloads(this, youTube, settings)
         smbShares = SmbShares(this)

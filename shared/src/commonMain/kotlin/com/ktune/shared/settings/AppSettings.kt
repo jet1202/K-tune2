@@ -19,9 +19,9 @@ import kotlinx.serialization.json.Json
 /** 音源の音質。 */
 @Serializable
 enum class StreamQuality(private val labelTr: Tr, private val descriptionTr: Tr) {
-    High(Tr("高音質", "High"), Tr("いちばん音質の良い音源", "Best available audio")),
-    Auto(Tr("自動", "Auto"), Tr("YouTube に任せる", "Let YouTube decide")),
-    Low(Tr("低音質", "Low"), Tr("通信量を節約", "Save data")),
+    High(Tr("高音質", "High", "عالية", "Alta"), Tr("いちばん音質の良い音源", "Best available audio", "أفضل صوت متاح", "Plej bona disponebla sono")),
+    Auto(Tr("自動", "Auto", "تلقائي", "Aŭtomata"), Tr("YouTube に任せる", "Let YouTube decide", "يقرّر YouTube", "YouTube decidu")),
+    Low(Tr("低音質", "Low", "منخفضة", "Malalta"), Tr("通信量を節約", "Save data", "توفير البيانات", "Ŝpari datumojn")),
     ;
 
     val label: String get() = labelTr.text
@@ -31,9 +31,9 @@ enum class StreamQuality(private val labelTr: Tr, private val descriptionTr: Tr)
 /** 画面の明るさ。 */
 @Serializable
 enum class ThemeMode(private val labelTr: Tr) {
-    System(Tr("システムの設定に従う", "Follow system")),
-    Dark(Tr("ダーク", "Dark")),
-    Light(Tr("ライト", "Light")),
+    System(Tr("システムの設定に従う", "Follow system", "حسب إعدادات النظام", "Laŭ la sistemo")),
+    Dark(Tr("ダーク", "Dark", "داكن", "Malhela")),
+    Light(Tr("ライト", "Light", "فاتح", "Hela")),
     ;
 
     val label: String get() = labelTr.text
@@ -42,16 +42,16 @@ enum class ThemeMode(private val labelTr: Tr) {
 /** ハイライトやシークバーに使える色。暗い背景用と明るい背景用で少し濃さを変える。 */
 @Serializable
 enum class AccentColor(private val labelTr: Tr, val onDark: Long, val onLight: Long) {
-    Pink(Tr("ピンク", "Pink"), 0xFFFF5C7A, 0xFFD81B4A),
-    Red(Tr("レッド", "Red"), 0xFFFF5252, 0xFFD32F2F),
-    Orange(Tr("オレンジ", "Orange"), 0xFFFF9E40, 0xFFE65100),
-    Yellow(Tr("イエロー", "Yellow"), 0xFFFFD54F, 0xFFB28704),
-    Green(Tr("グリーン", "Green"), 0xFF66D17A, 0xFF2E7D32),
-    Teal(Tr("ティール", "Teal"), 0xFF4DD0C4, 0xFF00796B),
-    Blue(Tr("ブルー", "Blue"), 0xFF64B5F6, 0xFF1565C0),
-    Indigo(Tr("インディゴ", "Indigo"), 0xFF8C9EFF, 0xFF3949AB),
-    Purple(Tr("パープル", "Purple"), 0xFFC792EA, 0xFF7B1FA2),
-    Gray(Tr("グレー", "Gray"), 0xFFBDBDBD, 0xFF616161),
+    Pink(Tr("ピンク", "Pink", "وردي", "Rozkolora"), 0xFFFF5C7A, 0xFFD81B4A),
+    Red(Tr("レッド", "Red", "أحمر", "Ruĝa"), 0xFFFF5252, 0xFFD32F2F),
+    Orange(Tr("オレンジ", "Orange", "برتقالي", "Oranĝa"), 0xFFFF9E40, 0xFFE65100),
+    Yellow(Tr("イエロー", "Yellow", "أصفر", "Flava"), 0xFFFFD54F, 0xFFB28704),
+    Green(Tr("グリーン", "Green", "أخضر", "Verda"), 0xFF66D17A, 0xFF2E7D32),
+    Teal(Tr("ティール", "Teal", "أزرق مخضر", "Bluverda"), 0xFF4DD0C4, 0xFF00796B),
+    Blue(Tr("ブルー", "Blue", "أزرق", "Blua"), 0xFF64B5F6, 0xFF1565C0),
+    Indigo(Tr("インディゴ", "Indigo", "نيلي", "Indigo"), 0xFF8C9EFF, 0xFF3949AB),
+    Purple(Tr("パープル", "Purple", "بنفسجي", "Purpura"), 0xFFC792EA, 0xFF7B1FA2),
+    Gray(Tr("グレー", "Gray", "رمادي", "Griza"), 0xFFBDBDBD, 0xFF616161),
     ;
 
     val label: String get() = labelTr.text

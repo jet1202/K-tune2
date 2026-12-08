@@ -79,12 +79,12 @@ fun SearchScreen(
             value = input,
             onValueChange = { input = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            placeholder = { Text(tr("曲、アーティスト、アルバムを検索", "Search songs, artists, albums")) },
+            placeholder = { Text(tr("曲、アーティスト、アルバムを検索", "Search songs, artists, albums", "ابحث عن أغانٍ وفنانين وألبومات", "Serĉi kantojn, artistojn, albumojn")) },
             leadingIcon = { Icon(Icons.Default.Search, null) },
             trailingIcon = {
                 if (input.isNotEmpty()) {
                     IconButton(onClick = { input = ""; submitted = ""; suggestions = emptyList() }) {
-                        Icon(Icons.Default.Clear, contentDescription = tr("消去", "Clear"))
+                        Icon(Icons.Default.Clear, contentDescription = tr("消去", "Clear", "مسح", "Viŝi"))
                     }
                 }
             },
@@ -129,7 +129,7 @@ private fun SearchResults(
     contentPadding: PaddingValues,
 ) {
     if (sections.isEmpty()) {
-        Text(tr("見つかりませんでした", "Not found"), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("見つかりませんでした", "Not found", "لم يُعثر على شيء", "Nenio trovita"), modifier = Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {

@@ -41,7 +41,7 @@ internal object Parsers {
                 } else item
             }
             val items = listOfNotNull(top) + rest
-            if (items.isNotEmpty()) sections += HomeSection(card["header"]?.findFirst("title").text ?: tr("上位の検索結果", "Top result"), items)
+            if (items.isNotEmpty()) sections += HomeSection(card["header"]?.findFirst("title").text ?: tr("上位の検索結果", "Top result", "أفضل نتيجة", "Plej bona rezulto"), items)
         }
         // 種類ごとの棚（以前の形式）
         root.findAll("musicShelfRenderer").forEach { shelf ->
@@ -50,7 +50,7 @@ internal object Parsers {
         }
         // 1件ずつ並ぶ形式（2025年以降）
         val loose = root.findAll("itemSectionRenderer").flatMap { it["contents"].array.mapNotNull(::item) }
-        if (loose.isNotEmpty()) sections += HomeSection(tr("検索結果", "Results"), loose.distinctBy { it.key })
+        if (loose.isNotEmpty()) sections += HomeSection(tr("検索結果", "Results", "النتائج", "Rezultoj"), loose.distinctBy { it.key })
         return sections
     }
 

@@ -68,7 +68,7 @@ object LyricsMatch {
 
     /** 歌詞サービスに登録された長さ。曲の長さが分かれば、その差も添える。 */
     fun durationText(sec: Int, songSec: Int?): String {
-        val diff = songSec?.let { tr(" （曲との差 ${abs(sec - it)}秒）", " (${abs(sec - it)}s off from the song)") }.orEmpty()
+        val diff = songSec?.let { tr(" （曲との差 ${abs(sec - it)}秒）", " (${abs(sec - it)}s off from the song)", " (فرق ${abs(sec - it)} ث عن الأغنية)", " (${abs(sec - it)} s for de la kanto)") }.orEmpty()
         return SongText.formatDuration(sec.toLong()) + diff
     }
 
@@ -127,9 +127,9 @@ class KuGouLyrics(private val http: HttpClient) {
             lrc,
             source = "KuGou",
             details = buildList {
-                add(tr("取得元", "Source") to tr("KuGou（酷狗音乐）", "KuGou (酷狗音乐)"))
-                add(tr("KuGou の登録", "KuGou entry") to "${match.title} / ${match.artist}")
-                match.durationSec?.let { add(tr("登録の長さ", "Listed length") to LyricsMatch.durationText(it, songSec)) }
+                add(tr("取得元", "Source", "المصدر", "Fonto") to tr("KuGou（酷狗音乐）", "KuGou (酷狗音乐)", "KuGou (酷狗音乐)", "KuGou (酷狗音乐)"))
+                add(tr("KuGou の登録", "KuGou entry", "إدخال KuGou", "Ero en KuGou") to "${match.title} / ${match.artist}")
+                match.durationSec?.let { add(tr("登録の長さ", "Listed length", "المدة المسجّلة", "Registrita daŭro") to LyricsMatch.durationText(it, songSec)) }
             },
         )
     }
@@ -177,9 +177,9 @@ class LrcRedLyrics(private val http: HttpClient) {
             source = "lrc.red",
             sourceUrl = page,
             details = buildList {
-                add(tr("取得元", "Source") to tr("lrc.red（$page）", "lrc.red ($page)"))
-                add(tr("lrc.red の登録", "lrc.red entry") to "${match.title} / ${match.artist}")
-                match.durationSec?.let { add(tr("登録の長さ", "Listed length") to LyricsMatch.durationText(it, songSec)) }
+                add(tr("取得元", "Source", "المصدر", "Fonto") to tr("lrc.red（$page）", "lrc.red ($page)", "lrc.red ($page)", "lrc.red ($page)"))
+                add(tr("lrc.red の登録", "lrc.red entry", "إدخال lrc.red", "Ero en lrc.red") to "${match.title} / ${match.artist}")
+                match.durationSec?.let { add(tr("登録の長さ", "Listed length", "المدة المسجّلة", "Registrita daŭro") to LyricsMatch.durationText(it, songSec)) }
             },
         )
     }

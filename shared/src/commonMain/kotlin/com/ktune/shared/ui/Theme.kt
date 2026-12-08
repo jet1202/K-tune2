@@ -11,6 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.ktune.shared.i18n.I18n
 import com.ktune.shared.settings.AccentColor
 import com.ktune.shared.settings.Settings
 import com.ktune.shared.settings.ThemeMode
@@ -72,7 +75,18 @@ fun KtuneTheme(settings: Settings, content: @Composable () -> Unit) {
     val dark = settings.isDarkTheme()
     val scheme = remember(dark, settings.accentColor) { ktuneColorScheme(dark, settings.accentColor) }
     val seekColor = (settings.seekBarColor ?: settings.accentColor).color(dark)
+    // アラビア語は右から左に並べる
+    val direction = if (I18n.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(LocalSeekBarColor provides seekColor, content = content)
+        CompositionLocalProvider(LocalSeekBarColor provides seekColor, LocalLayoutDirection provides direction, content = content)
     }
+}
+
+/**
+ * 右から左の言語でも、左から右のままにする部分（シークバー・再生ボタン・左右のバランスなど）。
+ * 時間の流れや左右の耳は、言語によって向きが変わらないため。
+ */
+@Composable
+fun ForceLtr(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
 }

@@ -9,9 +9,9 @@ import kotlinx.serialization.Serializable
 /** キューの最後の曲が終わったときの動作。 */
 @Serializable
 enum class EndAction(private val labelTr: Tr) {
-    Stop(Tr("停止する", "Stop")),
-    RepeatQueue(Tr("キューを繰り返す", "Repeat the queue")),
-    Autoplay(Tr("似た曲を続けて再生", "Keep playing similar songs")),
+    Stop(Tr("停止する", "Stop", "إيقاف", "Haltigi")),
+    RepeatQueue(Tr("キューを繰り返す", "Repeat the queue", "تكرار قائمة التشغيل", "Ripeti la vicon")),
+    Autoplay(Tr("似た曲を続けて再生", "Keep playing similar songs", "مواصلة تشغيل أغانٍ مشابهة", "Daŭre ludi similajn kantojn")),
     ;
 
     val label: String get() = labelTr.text

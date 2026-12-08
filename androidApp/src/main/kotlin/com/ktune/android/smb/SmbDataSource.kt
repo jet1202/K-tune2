@@ -25,16 +25,16 @@ class SmbDataSource(private val shares: SmbShares) : BaseDataSource(/* isNetwork
     override fun open(dataSpec: DataSpec): Long {
         uri = dataSpec.uri
         transferInitializing(dataSpec)
-        val (serverId, path) = parse(dataSpec.uri) ?: throw IOException(tr("共有フォルダの曲の場所が読めません: ${dataSpec.uri}", "Can't read the shared folder song location: ${dataSpec.uri}"))
+        val (serverId, path) = parse(dataSpec.uri) ?: throw IOException(tr("共有フォルダの曲の場所が読めません: ${dataSpec.uri}", "Can't read the shared folder song location: ${dataSpec.uri}", "تتعذّر قراءة موقع أغنية المجلد المشترك: ${dataSpec.uri}", "Ne eblas legi la lokon de kanto en komuna dosierujo: ${dataSpec.uri}"))
         val f = try {
             shares.openFile(serverId, path)
         } catch (e: Exception) {
-            throw IOException(tr("共有フォルダのファイルを開けませんでした: ${e.message}", "Couldn't open the shared folder file: ${e.message}"), e)
+            throw IOException(tr("共有フォルダのファイルを開けませんでした: ${e.message}", "Couldn't open the shared folder file: ${e.message}", "تعذّر فتح ملف المجلد المشترك: ${e.message}", "Ne eblis malfermi la dosieron en la komuna dosierujo: ${e.message}"), e)
         }
         file = f
         val size = f.fileInformation.standardInformation.endOfFile
         position = dataSpec.position
-        if (position > size) throw IOException(tr("読み込み位置がファイルの外です", "Read position is outside the file"))
+        if (position > size) throw IOException(tr("読み込み位置がファイルの外です", "Read position is outside the file", "موضع القراءة خارج الملف", "Lega pozicio estas ekster la dosiero"))
         remaining = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.length else size - position
         opened = true
         transferStarted(dataSpec)
@@ -46,9 +46,9 @@ class SmbDataSource(private val shares: SmbShares) : BaseDataSource(/* isNetwork
         if (remaining <= 0) return C.RESULT_END_OF_INPUT
         val toRead = minOf(length.toLong(), remaining, MAX_READ).toInt()
         val read = try {
-            (file ?: throw IOException(tr("開く前に読もうとしました", "Tried to read before opening"))).read(buffer, position, offset, toRead)
+            (file ?: throw IOException(tr("開く前に読もうとしました", "Tried to read before opening", "محاولة قراءة قبل الفتح", "Provis legi antaŭ malfermo"))).read(buffer, position, offset, toRead)
         } catch (e: Exception) {
-            throw IOException(tr("共有フォルダからの読み込みに失敗しました: ${e.message}", "Reading from the shared folder failed: ${e.message}"), e)
+            throw IOException(tr("共有フォルダからの読み込みに失敗しました: ${e.message}", "Reading from the shared folder failed: ${e.message}", "فشلت القراءة من المجلد المشترك: ${e.message}", "Legado el la komuna dosierujo malsukcesis: ${e.message}"), e)
         }
         if (read <= 0) return C.RESULT_END_OF_INPUT
         position += read

@@ -110,7 +110,7 @@ class YouTubeMusic(
         Parsers.home(innerTube.browse(client, browseId = "FEmusic_home", setLogin = isLoggedIn).json())
 
     suspend fun libraryPlaylists(): List<MusicItem.CollectionItem> {
-        check(isLoggedIn) { tr("ログインが必要です", "You need to log in") }
+        check(isLoggedIn) { tr("ログインが必要です", "You need to log in", "يلزم تسجيل الدخول", "Vi devas ensaluti") }
         val first = innerTube.browse(client, browseId = "FEmusic_liked_playlists", setLogin = true).json()
         val items = Parsers.libraryPlaylists(first).toMutableList()
         var token = Parsers.continuation(first)
@@ -288,7 +288,7 @@ class YouTubeMusic(
 
     /** 取得元を順番に試す。 */
     private suspend fun resolveFromSources(videoId: String, quality: StreamQuality, sources: List<StreamSource>): ResolvedStream {
-        if (sources.isEmpty()) error(tr("曲の取得元がすべてオフになっています（設定 → 曲の取得元）", "All song sources are turned off (Settings → Song sources)"))
+        if (sources.isEmpty()) error(tr("曲の取得元がすべてオフになっています（設定 → 曲の取得元）", "All song sources are turned off (Settings → Song sources)", "كل مصادر الأغاني متوقفة (الإعدادات ← مصادر الأغاني)", "Ĉiuj fontoj de kantoj estas malŝaltitaj (Agordoj → Fontoj de kantoj)"))
         val hint = streamMutex.withLock { songHints[videoId] }
         var original: Result<YouTubeAudio>? = null
         suspend fun original(): YouTubeAudio =
@@ -304,16 +304,16 @@ class YouTubeMusic(
                             base.stream
                         } else {
                             // 曲そのものが求める版でなければ、同じ曲の音源版・MV版を探す
-                            val info = hint ?: base?.asSong(videoId) ?: error(tr("曲の情報がありません", "No song details"))
-                            val otherId = findVersion(info, wantSong) ?: error(tr("見つかりませんでした", "Not found"))
+                            val info = hint ?: base?.asSong(videoId) ?: error(tr("曲の情報がありません", "No song details", "لا توجد تفاصيل للأغنية", "Neniuj detaloj pri la kanto"))
+                            val otherId = findVersion(info, wantSong) ?: error(tr("見つかりませんでした", "Not found", "لم يُعثر على شيء", "Nenio trovita"))
                             val other = extractYouTube(otherId, quality)
-                            if (!other.isSong(wantSong)) error(tr("見つかりませんでした", "Not found"))
+                            if (!other.isSong(wantSong)) error(tr("見つかりませんでした", "Not found", "لم يُعثر على شيء", "Nenio trovita"))
                             other.stream.copy(videoId = videoId, sourceVideoId = otherId)
                         }
                     }
                     is StreamSource.Addon -> {
                         val info = hint ?: runCatchingCancellable { original() }.getOrNull()?.asSong(videoId) ?: Song(videoId, "", "")
-                        addonClient.resolve(source, info) ?: error(tr("見つかりませんでした", "Not found"))
+                        addonClient.resolve(source, info) ?: error(tr("見つかりませんでした", "Not found", "لم يُعثر على شيء", "Nenio trovita"))
                     }
                 }
                 return resolved.copy(
@@ -330,7 +330,7 @@ class YouTubeMusic(
         }
         // どれも駄目なら、元の動画の取得の失敗理由を伝える
         original?.exceptionOrNull()?.let { throw it }
-        error(tr("どの取得元からも取得できませんでした（${failures.joinToString("、")}）", "Couldn't get the song from any source (${failures.joinToString(", ")})"))
+        error(tr("どの取得元からも取得できませんでした（${failures.joinToString("、")}）", "Couldn't get the song from any source (${failures.joinToString(", ")})", "تعذّر الحصول على الأغنية من أي مصدر (${failures.joinToString("، ")})", "Ne eblis akiri la kanton el iu ajn fonto (${failures.joinToString(", ")})"))
     }
 
     /** YouTube から取った音声と、その動画の種類（音源・MVなど）。 */
@@ -430,7 +430,7 @@ class YouTubeMusic(
                     StreamQuality.Auto -> AudioQuality.AUTO
                     StreamQuality.Low -> AudioQuality.LOW
                 },
-            ) ?: error(tr("再生できるストリームが見つかりませんでした", "No playable stream found"))
+            ) ?: error(tr("再生できるストリームが見つかりませんでした", "No playable stream found", "لم يُعثر على بث قابل للتشغيل", "Neniu ludebla fluo troviĝis"))
 
             // SABR方式（独自の分割配信）はまだ未対応なので、別のクライアントで取り直す
             if (stream.sabrBootstrap != null || stream.audioUrl.isBlank()) {
@@ -455,7 +455,7 @@ class YouTubeMusic(
                 clientName = stream.clientName,
             ), meta?.musicVideoType, meta?.title, meta?.author, meta?.durationSeconds)
         }
-        error(tr("対応している形式のストリームが見つかりませんでした", "No stream in a supported format found"))
+        error(tr("対応している形式のストリームが見つかりませんでした", "No stream in a supported format found", "لم يُعثر على بث بتنسيق مدعوم", "Neniu fluo en subtenata formato troviĝis"))
     }
 
     /** URLの期限切れ（HTTP 403など）のときに呼び、次回は取り直す。 */
@@ -477,7 +477,7 @@ class YouTubeMusic(
 
     private suspend fun HttpResponse.json(): JsonElement {
         val body = bodyAsText()
-        if (!status.isSuccess()) error(tr("YouTube Music の通信に失敗しました (HTTP ${status.value})", "Request to YouTube Music failed (HTTP ${status.value})"))
+        if (!status.isSuccess()) error(tr("YouTube Music の通信に失敗しました (HTTP ${status.value})", "Request to YouTube Music failed (HTTP ${status.value})", "فشل الطلب إلى YouTube Music (HTTP ${status.value})", "Peto al YouTube Music malsukcesis (HTTP ${status.value})"))
         return json.parseToJsonElement(body)
     }
 }

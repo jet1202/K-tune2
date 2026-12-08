@@ -35,17 +35,17 @@ sealed interface StreamSource {
 
     data object YouTubeMusic : StreamSource {
         override val id = SourceIds.YT_MUSIC
-        override val label: String get() = tr("YouTube Music（音源）", "YouTube Music (audio)")
+        override val label: String get() = tr("YouTube Music（音源）", "YouTube Music (audio)", "YouTube Music (صوت)", "YouTube Music (sono)")
     }
 
     data object YouTube : StreamSource {
         override val id = SourceIds.YOUTUBE
-        override val label: String get() = tr("YouTube（MV）", "YouTube (MV)")
+        override val label: String get() = tr("YouTube（MV）", "YouTube (MV)", "YouTube (فيديو موسيقي)", "YouTube (muzikfilmeto)")
     }
 
     data class Addon(val addon: SongAddon) : StreamSource {
         override val id = SourceIds.addon(addon.id)
-        override val label: String get() = tr("アドオン: ${addon.name}", "Add-on: ${addon.name}")
+        override val label: String get() = tr("アドオン: ${addon.name}", "Add-on: ${addon.name}", "إضافة: ${addon.name}", "Aldonaĵo: ${addon.name}")
         override val signature get() = "$id=${addon.url}"
     }
 }

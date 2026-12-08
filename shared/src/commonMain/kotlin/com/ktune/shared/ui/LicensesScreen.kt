@@ -26,10 +26,10 @@ import com.ktune.shared.i18n.tr
 
 /** ライセンスの種類。 */
 enum class OssLicense(private val labelTr: Tr) {
-    Apache2(Tr("Apache License 2.0", "Apache License 2.0")),
-    Mit(Tr("MIT License", "MIT License")),
-    BouncyCastle(Tr("Bouncy Castle License（MIT と同じ内容）", "Bouncy Castle License (same terms as MIT)")),
-    Gpl3(Tr("GNU General Public License v3.0", "GNU General Public License v3.0")),
+    Apache2(Tr("Apache License 2.0", "Apache License 2.0", "Apache License 2.0", "Apache License 2.0")),
+    Mit(Tr("MIT License", "MIT License", "MIT License", "MIT License")),
+    BouncyCastle(Tr("Bouncy Castle License（MIT と同じ内容）", "Bouncy Castle License (same terms as MIT)", "Bouncy Castle License (بشروط MIT نفسها)", "Bouncy Castle License (samaj kondiĉoj kiel MIT)")),
+    Gpl3(Tr("GNU General Public License v3.0", "GNU General Public License v3.0", "GNU General Public License v3.0", "GNU General Public License v3.0")),
     ;
 
     val label: String get() = labelTr.text
@@ -49,45 +49,45 @@ data class OssLibrary(
 
 /** アプリに入っているライブラリの一覧（依存関係を調べて作成。ライブラリを増やしたら追加すること）。 */
 val OSS_LIBRARIES: List<OssLibrary> get() = listOf(
-    OssLibrary("InnerTubeX", tr("YouTube / YouTube Music との通信", "Talking to YouTube / YouTube Music"), "https://github.com/MetrolistGroup/innertubex", OssLicense.Gpl3),
-    OssLibrary("QuackJS", tr("InnerTubeX が使う JavaScript エンジン", "JavaScript engine used by InnerTubeX"), "https://github.com/MetrolistGroup/quackjs", OssLicense.Gpl3),
-    OssLibrary(tr("Kotlin 標準ライブラリ", "Kotlin standard library"), "Kotlin", "https://github.com/JetBrains/kotlin", OssLicense.Apache2),
-    OssLibrary("kotlinx.coroutines", tr("非同期処理", "Asynchronous programming"), "https://github.com/Kotlin/kotlinx.coroutines", OssLicense.Apache2),
-    OssLibrary("kotlinx.serialization", tr("JSON の読み書き", "Reading and writing JSON"), "https://github.com/Kotlin/kotlinx.serialization", OssLicense.Apache2),
-    OssLibrary("Compose Multiplatform", tr("画面（Jetpack Compose を含む）", "UI (including Jetpack Compose)"), "https://github.com/JetBrains/compose-multiplatform", OssLicense.Apache2),
-    OssLibrary("AndroidX", tr("Activity、Lifecycle、Core、AppCompat、MediaRouter など", "Activity, Lifecycle, Core, AppCompat, MediaRouter and more"), "https://developer.android.com/jetpack/androidx", OssLicense.Apache2),
-    OssLibrary("AndroidX Media3", tr("音楽の再生（ExoPlayer、MediaSession）", "Music playback (ExoPlayer, MediaSession)"), "https://github.com/androidx/media", OssLicense.Apache2),
-    OssLibrary("Ktor", tr("HTTP 通信", "HTTP client"), "https://github.com/ktorio/ktor", OssLicense.Apache2),
-    OssLibrary("OkHttp", tr("HTTP 通信", "HTTP client"), "https://github.com/square/okhttp", OssLicense.Apache2),
-    OssLibrary("Okio", tr("入出力", "I/O"), "https://github.com/square/okio", OssLicense.Apache2),
-    OssLibrary("Coil", tr("画像の読み込み", "Image loading"), "https://github.com/coil-kt/coil", OssLicense.Apache2),
-    OssLibrary("Accompanist Drawable Painter", tr("画像の表示", "Image display"), "https://github.com/google/accompanist", OssLicense.Apache2),
-    OssLibrary("Reorderable", tr("並べ替え", "Reorder"), "https://github.com/Calvin-LL/Reorderable", OssLicense.Apache2),
-    OssLibrary("smbj", tr("共有フォルダ（SMB）への接続", "Connecting to shared folders (SMB)"), "https://github.com/hierynomus/smbj", OssLicense.Apache2),
-    OssLibrary("asn-one", tr("smbj が使う ASN.1 の読み書き", "ASN.1 encoding used by smbj"), "https://github.com/hierynomus/asn-one", OssLicense.Apache2),
+    OssLibrary("InnerTubeX", tr("YouTube / YouTube Music との通信", "Talking to YouTube / YouTube Music", "الاتصال بـ YouTube / YouTube Music", "Komunikado kun YouTube / YouTube Music"), "https://github.com/MetrolistGroup/innertubex", OssLicense.Gpl3),
+    OssLibrary("QuackJS", tr("InnerTubeX が使う JavaScript エンジン", "JavaScript engine used by InnerTubeX", "محرك JavaScript الذي يستخدمه InnerTubeX", "JavaScript-motoro uzata de InnerTubeX"), "https://github.com/MetrolistGroup/quackjs", OssLicense.Gpl3),
+    OssLibrary(tr("Kotlin 標準ライブラリ", "Kotlin standard library", "مكتبة Kotlin القياسية", "Norma biblioteko de Kotlin"), "Kotlin", "https://github.com/JetBrains/kotlin", OssLicense.Apache2),
+    OssLibrary("kotlinx.coroutines", tr("非同期処理", "Asynchronous programming", "البرمجة غير المتزامنة", "Nesinkrona programado"), "https://github.com/Kotlin/kotlinx.coroutines", OssLicense.Apache2),
+    OssLibrary("kotlinx.serialization", tr("JSON の読み書き", "Reading and writing JSON", "قراءة وكتابة JSON", "Legado kaj skribado de JSON"), "https://github.com/Kotlin/kotlinx.serialization", OssLicense.Apache2),
+    OssLibrary("Compose Multiplatform", tr("画面（Jetpack Compose を含む）", "UI (including Jetpack Compose)", "الواجهة (بما فيها Jetpack Compose)", "Fasado (inkluzive de Jetpack Compose)"), "https://github.com/JetBrains/compose-multiplatform", OssLicense.Apache2),
+    OssLibrary("AndroidX", tr("Activity、Lifecycle、Core、AppCompat、MediaRouter など", "Activity, Lifecycle, Core, AppCompat, MediaRouter and more", "Activity وLifecycle وCore وAppCompat وMediaRouter وغيرها", "Activity, Lifecycle, Core, AppCompat, MediaRouter kaj pli"), "https://developer.android.com/jetpack/androidx", OssLicense.Apache2),
+    OssLibrary("AndroidX Media3", tr("音楽の再生（ExoPlayer、MediaSession）", "Music playback (ExoPlayer, MediaSession)", "تشغيل الموسيقى (ExoPlayer وMediaSession)", "Muzikludado (ExoPlayer, MediaSession)"), "https://github.com/androidx/media", OssLicense.Apache2),
+    OssLibrary("Ktor", tr("HTTP 通信", "HTTP client", "عميل HTTP", "HTTP-kliento"), "https://github.com/ktorio/ktor", OssLicense.Apache2),
+    OssLibrary("OkHttp", tr("HTTP 通信", "HTTP client", "عميل HTTP", "HTTP-kliento"), "https://github.com/square/okhttp", OssLicense.Apache2),
+    OssLibrary("Okio", tr("入出力", "I/O", "الإدخال والإخراج", "Enigo/eligo"), "https://github.com/square/okio", OssLicense.Apache2),
+    OssLibrary("Coil", tr("画像の読み込み", "Image loading", "تحميل الصور", "Ŝargado de bildoj"), "https://github.com/coil-kt/coil", OssLicense.Apache2),
+    OssLibrary("Accompanist Drawable Painter", tr("画像の表示", "Image display", "عرض الصور", "Montrado de bildoj"), "https://github.com/google/accompanist", OssLicense.Apache2),
+    OssLibrary("Reorderable", tr("並べ替え", "Reorder", "إعادة الترتيب", "Reordigi"), "https://github.com/Calvin-LL/Reorderable", OssLicense.Apache2),
+    OssLibrary("smbj", tr("共有フォルダ（SMB）への接続", "Connecting to shared folders (SMB)", "الاتصال بالمجلدات المشتركة (SMB)", "Konekto al komunaj dosierujoj (SMB)"), "https://github.com/hierynomus/smbj", OssLicense.Apache2),
+    OssLibrary("asn-one", tr("smbj が使う ASN.1 の読み書き", "ASN.1 encoding used by smbj", "ترميز ASN.1 الذي يستخدمه smbj", "ASN.1-kodado uzata de smbj"), "https://github.com/hierynomus/asn-one", OssLicense.Apache2),
     OssLibrary(
-        "MBassador", tr("smbj が使うイベント処理", "Event bus used by smbj"), "https://github.com/bennidi/mbassador", OssLicense.Mit,
+        "MBassador", tr("smbj が使うイベント処理", "Event bus used by smbj", "ناقل الأحداث الذي يستخدمه smbj", "Eventbuso uzata de smbj"), "https://github.com/bennidi/mbassador", OssLicense.Mit,
         copyright = "Copyright (c) 2012 Benjamin Diedrichsen",
     ),
     OssLibrary(
-        "Bouncy Castle", tr("smbj が使う暗号処理", "Cryptography used by smbj"), "https://www.bouncycastle.org", OssLicense.BouncyCastle,
+        "Bouncy Castle", tr("smbj が使う暗号処理", "Cryptography used by smbj", "التشفير الذي يستخدمه smbj", "Ĉifrado uzata de smbj"), "https://www.bouncycastle.org", OssLicense.BouncyCastle,
         copyright = "Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org)",
     ),
     OssLibrary(
-        "SLF4J", tr("ログ出力のインターフェース", "Logging facade"), "https://www.slf4j.org", OssLicense.Mit,
+        "SLF4J", tr("ログ出力のインターフェース", "Logging facade", "واجهة التسجيل", "Protokola fasado"), "https://www.slf4j.org", OssLicense.Mit,
         copyright = "Copyright (c) 2004-2023 QOS.ch\nAll rights reserved.",
     ),
-    OssLibrary("Guava", tr("Google のコアライブラリ（failureaccess、listenablefuture を含む）", "Google core libraries (including failureaccess and listenablefuture)"), "https://github.com/google/guava", OssLicense.Apache2),
-    OssLibrary("kaml", tr("YAML の読み込み", "YAML parsing"), "https://github.com/charleskorn/kaml", OssLicense.Apache2),
-    OssLibrary("snakeyaml-engine-kmp", tr("YAML の読み込み", "YAML parsing"), "https://github.com/krzema12/snakeyaml-engine-kmp", OssLicense.Apache2),
-    OssLibrary("urlencoder", tr("URL のエンコード", "URL encoding"), "https://github.com/ethauvin/urlencoder", OssLicense.Apache2),
-    OssLibrary("JetBrains Java Annotations", tr("注釈", "Annotations"), "https://github.com/JetBrains/java-annotations", OssLicense.Apache2),
-    OssLibrary("JSpecify", tr("注釈", "Annotations"), "https://jspecify.dev", OssLicense.Apache2),
-    OssLibrary("Error Prone Annotations", tr("注釈", "Annotations"), "https://github.com/google/error-prone", OssLicense.Apache2),
-    OssLibrary("J2ObjC Annotations", tr("注釈", "Annotations"), "https://github.com/google/j2objc", OssLicense.Apache2),
-    OssLibrary("JSR 305", tr("注釈", "Annotations"), "https://github.com/findbugsproject/findbugs", OssLicense.Apache2),
+    OssLibrary("Guava", tr("Google のコアライブラリ（failureaccess、listenablefuture を含む）", "Google core libraries (including failureaccess and listenablefuture)", "مكتبات Google الأساسية (بما فيها failureaccess وlistenablefuture)", "Kernaj bibliotekoj de Google (inkluzive de failureaccess kaj listenablefuture)"), "https://github.com/google/guava", OssLicense.Apache2),
+    OssLibrary("kaml", tr("YAML の読み込み", "YAML parsing", "تحليل YAML", "Analizo de YAML"), "https://github.com/charleskorn/kaml", OssLicense.Apache2),
+    OssLibrary("snakeyaml-engine-kmp", tr("YAML の読み込み", "YAML parsing", "تحليل YAML", "Analizo de YAML"), "https://github.com/krzema12/snakeyaml-engine-kmp", OssLicense.Apache2),
+    OssLibrary("urlencoder", tr("URL のエンコード", "URL encoding", "ترميز الروابط", "URL-kodado"), "https://github.com/ethauvin/urlencoder", OssLicense.Apache2),
+    OssLibrary("JetBrains Java Annotations", tr("注釈", "Annotations", "التعليقات التوضيحية", "Prinotoj"), "https://github.com/JetBrains/java-annotations", OssLicense.Apache2),
+    OssLibrary("JSpecify", tr("注釈", "Annotations", "التعليقات التوضيحية", "Prinotoj"), "https://jspecify.dev", OssLicense.Apache2),
+    OssLibrary("Error Prone Annotations", tr("注釈", "Annotations", "التعليقات التوضيحية", "Prinotoj"), "https://github.com/google/error-prone", OssLicense.Apache2),
+    OssLibrary("J2ObjC Annotations", tr("注釈", "Annotations", "التعليقات التوضيحية", "Prinotoj"), "https://github.com/google/j2objc", OssLicense.Apache2),
+    OssLibrary("JSR 305", tr("注釈", "Annotations", "التعليقات التوضيحية", "Prinotoj"), "https://github.com/findbugsproject/findbugs", OssLicense.Apache2),
     OssLibrary(
-        "Checker Framework Qualifiers", tr("注釈", "Annotations"), "https://github.com/typetools/checker-framework", OssLicense.Mit,
+        "Checker Framework Qualifiers", tr("注釈", "Annotations", "التعليقات التوضيحية", "Prinotoj"), "https://github.com/typetools/checker-framework", OssLicense.Mit,
         copyright = "Copyright 2004-present by the Checker Framework developers",
     ),
 )
@@ -99,9 +99,9 @@ fun LicensesScreen(contentPadding: PaddingValues) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
             Text(
-                tr("K-tune2 は GNU General Public License v3.0 で公開しています。", "K-tune2 is released under the GNU General Public License v3.0. ") +
-                    tr("ソースコードは github.com/virtual-ict-lab/K-tune2 にあります。\n\n", "The source code is at github.com/virtual-ict-lab/K-tune2.\n\n") +
-                    tr("このアプリは、次のオープンソースのライブラリを使っています。押すとライセンスを表示します。", "This app uses the following open source libraries. Tap one to see its license."),
+                tr("K-tune2 は GNU General Public License v3.0 で公開しています。", "K-tune2 is released under the GNU General Public License v3.0. ", "يُنشر K-tune2 بموجب رخصة GNU General Public License v3.0. ", "K-tune2 estas eldonita laŭ la GNU General Public License v3.0. ") +
+                    tr("ソースコードは github.com/virtual-ict-lab/K-tune2 にあります。\n\n", "The source code is at github.com/virtual-ict-lab/K-tune2.\n\n", "الشيفرة المصدرية على github.com/virtual-ict-lab/K-tune2.\n\n", "La fontkodo troviĝas ĉe github.com/virtual-ict-lab/K-tune2.\n\n") +
+                    tr("このアプリは、次のオープンソースのライブラリを使っています。押すとライセンスを表示します。", "This app uses the following open source libraries. Tap one to see its license.", "يستخدم هذا التطبيق المكتبات مفتوحة المصدر التالية. اضغط على إحداها لعرض ترخيصها.", "Ĉi tiu aplikaĵo uzas la jenajn malfermkodajn bibliotekojn. Tuŝetu unu por vidi ĝian permesilon."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -129,7 +129,7 @@ fun LicensesScreen(contentPadding: PaddingValues) {
                     Text(reflow(licenseText(lib)), style = MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton = { TextButton(onClick = { showing = null }) { Text(tr("閉じる", "Close")) } },
+            confirmButton = { TextButton(onClick = { showing = null }) { Text(tr("閉じる", "Close", "إغلاق", "Fermi")) } },
         )
     }
 }

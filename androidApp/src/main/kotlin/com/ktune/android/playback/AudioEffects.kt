@@ -66,16 +66,16 @@ class AudioEffects(context: Context, private val settings: AppSettings) {
     }
 
     private fun presetLabel(raw: String): String = when (val name = raw.trim { it <= ' ' }) {
-        "Normal" -> tr("ノーマル", "Normal")
-        "Classical" -> tr("クラシック", "Classical")
-        "Dance" -> tr("ダンス", "Dance")
-        "Flat" -> tr("フラット", "Flat")
-        "Folk" -> tr("フォーク", "Folk")
-        "Heavy Metal" -> tr("ヘヴィメタル", "Heavy Metal")
-        "Hip Hop" -> tr("ヒップホップ", "Hip Hop")
-        "Jazz" -> tr("ジャズ", "Jazz")
-        "Pop" -> tr("ポップ", "Pop")
-        "Rock" -> tr("ロック", "Rock")
+        "Normal" -> tr("ノーマル", "Normal", "عادي", "Normala")
+        "Classical" -> tr("クラシック", "Classical", "كلاسيكي", "Klasika")
+        "Dance" -> tr("ダンス", "Dance", "رقص", "Danco")
+        "Flat" -> tr("フラット", "Flat", "مستوٍ", "Ebena")
+        "Folk" -> tr("フォーク", "Folk", "فولك", "Popolmuziko")
+        "Heavy Metal" -> tr("ヘヴィメタル", "Heavy Metal", "هيفي ميتال", "Peza metalo")
+        "Hip Hop" -> tr("ヒップホップ", "Hip Hop", "هيب هوب", "Repo")
+        "Jazz" -> tr("ジャズ", "Jazz", "جاز", "Ĵazo")
+        "Pop" -> tr("ポップ", "Pop", "بوب", "Popmuziko")
+        "Rock" -> tr("ロック", "Rock", "روك", "Roko")
         else -> name
     }
 
