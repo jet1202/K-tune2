@@ -248,7 +248,8 @@ class YouTubeMusic(
      * 再生URLを取得する。同じ曲を同時に頼まれても通信は1回だけで、
      * 別の曲どうしは並行して取得する。
      */
-    suspend fun resolveStream(videoId: String, quality: StreamQuality = qualityProvider()): ResolvedStream {
+    suspend fun resolveStream(videoId: String, requested: StreamQuality = qualityProvider()): ResolvedStream {
+        val quality = effectiveQuality(requested)
         val sources = songSourcesProvider()
         val key = StreamKey(videoId, quality, sources.joinToString(",") { it.signature })
         val job = streamMutex.withLock {
@@ -271,6 +272,13 @@ class YouTubeMusic(
      * 今の通信状態で使う音質。Android では Wi-Fi かモバイルデータかで設定を切り替える。
      */
     var qualityProvider: () -> StreamQuality = { StreamQuality.High }
+
+    /** 「高音質」の音源が使えるか。端末によっては再生できないので、そのときは false を返す。 */
+    var highQualityAllowedProvider: () -> Boolean = { true }
+
+    /** 実際に使う音質。高音質が使えない端末では、高音質の代わりに「自動」にする。 */
+    fun effectiveQuality(requested: StreamQuality = qualityProvider()): StreamQuality =
+        if (requested == StreamQuality.High && !highQualityAllowedProvider()) StreamQuality.Auto else requested
 
     /** 曲の音声を取る順番（設定の「曲の取得元」で有効なもの）。 */
     var songSourcesProvider: () -> List<StreamSource> = { listOf(StreamSource.YouTubeMusic, StreamSource.YouTube) }

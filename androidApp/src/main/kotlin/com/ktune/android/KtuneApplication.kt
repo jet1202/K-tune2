@@ -69,6 +69,7 @@ class KtuneApplication : Application() {
                     val s = settings.state.value
                     if (isUnmeteredNetwork()) s.qualityWifi else s.qualityMobile
                 }
+                highQualityAllowedProvider = { !settings.state.value.highQualityUnsupported }
                 // 曲・歌詞の取得元は設定の順番で試す
                 songSourcesProvider = { settings.state.value.streamSources() }
                 lyricsSourcesProvider = { settings.state.value.lyricsSourceOrder.filter { it.enabled }.map { it.id } }

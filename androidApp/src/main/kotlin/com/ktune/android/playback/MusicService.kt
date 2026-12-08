@@ -7,18 +7,22 @@ import android.os.Handler
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -33,8 +37,10 @@ import com.ktune.shared.player.Normalization
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.player.QueueStore
 import com.ktune.shared.settings.AppSettings
+import com.ktune.shared.settings.StreamQuality
 import com.ktune.shared.util.runCatchingCancellable
 import com.ktune.shared.youtube.YouTubeMusic
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -108,6 +114,9 @@ class MusicService : MediaSessionService() {
                     )
                 }
             }
+        }.apply {
+            // 端末のデコーダーで始められないときは、ほかのデコーダー（Android 標準のものなど）を試す
+            setEnableDecoderFallback(true)
         }
         val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(SongDataSource.Factory(youTube, app.downloads, app.smbShares)))
@@ -151,6 +160,10 @@ class MusicService : MediaSessionService() {
             }
         }
         player.addListener(Autoplay(player, youTube, app.settings, scope))
+        HighQualityFallback(player, youTube, app.settings, app.downloads::isDownloaded, scope).also {
+            player.addListener(it)
+            player.addAnalyticsListener(it)
+        }
         // 前回アプリを閉じたときのキューを戻し、これからの変更を保存する
         queuePersistence = QueuePersistence(player, QueueStore(PrefsKeyValueStore(this, "playback")), scope).also {
             it.restore()
@@ -237,6 +250,113 @@ private class StableGainMonitor(
         details.update { d ->
             if (d == null || d.videoId != player.currentMediaItem?.mediaId || d.stableGainDb == now) d else d.copy(stableGainDb = now)
         }
+    }
+}
+
+/**
+ * 「高音質」で選ばれる音源は、端末によっては再生できない（読み込み中のまま始まらない、デコーダーのエラーになる）。
+ * そうなったら「自動」の音源で読み込み直し、この端末では以後も高音質の代わりに自動を使う（設定で戻せる）。
+ */
+@UnstableApi
+private class HighQualityFallback(
+    private val player: ExoPlayer,
+    private val youTube: YouTubeMusic,
+    private val settings: AppSettings,
+    private val isDownloaded: (String) -> Boolean,
+    private val scope: CoroutineScope,
+) : Player.Listener, AnalyticsListener {
+    private var watch: Job? = null
+
+    /** 再生が始まった曲。途中で読み込み中になっても（電波が悪いなど）、それは見張らない。 */
+    private var startedId: String? = null
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+        if (isPlaying) startedId = player.currentMediaItem?.mediaId
+    }
+
+    /** 読み込みが通信のエラーになった曲。電波が悪いだけなので、待たされても高音質のせいにしない。 */
+    private var loadErrorFor: String? = null
+
+    override fun onLoadError(
+        eventTime: AnalyticsListener.EventTime,
+        loadEventInfo: LoadEventInfo,
+        mediaLoadData: MediaLoadData,
+        error: IOException,
+        wasCanceled: Boolean,
+    ) {
+        loadErrorFor = player.currentMediaItem?.mediaId
+    }
+
+    override fun onEvents(player: Player, events: Player.Events) {
+        if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) startedId = null
+        if (events.containsAny(
+                Player.EVENT_PLAYBACK_STATE_CHANGED,
+                Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+            )
+        ) {
+            watchStart()
+        }
+    }
+
+    override fun onPlayerError(error: PlaybackException) {
+        // 形式の読み取り・デコード・音声の出力のエラー（通信のエラーは除く）
+        if (error.errorCode in PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED..PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED) {
+            fallBack(resume = true)
+        }
+    }
+
+    /** 再生しようとしているのに、始まらないまま読み込み中になっていないか見張る。 */
+    private fun watchStart() {
+        if (!isStuckAtStart() || !isStreamingHigh()) {
+            watch?.cancel()
+            watch = null
+            return
+        }
+        if (watch?.isActive == true) return
+        val id = player.currentMediaItem?.mediaId
+        watch = scope.launch {
+            var waited = 0L
+            while (isActive && player.currentMediaItem?.mediaId == id && isStuckAtStart()) {
+                delay(1_000)
+                waited += 1_000
+                // 再生に足りる分は読み込めているのに始まらない（デコーダーが止まっている）か、
+                // 通信のエラーもないのに、読み込みが進まないまま長く待たされている
+                val hasData = player.totalBufferedDuration >= 2_000
+                if ((hasData && waited >= STALL_WITH_DATA_MS) || (loadErrorFor != id && waited >= STALL_MS)) {
+                    fallBack(resume = false)
+                    return@launch
+                }
+            }
+        }
+    }
+
+    private fun isStuckAtStart(): Boolean =
+        player.playWhenReady && player.playbackState == Player.STATE_BUFFERING && player.currentMediaItem?.mediaId != startedId
+
+    /** 今の曲を、ネットから「高音質」で再生しているか。 */
+    private fun isStreamingHigh(): Boolean {
+        val id = player.currentMediaItem?.mediaId ?: return false
+        return !SmbSongs.isSmb(id) && !isDownloaded(id) && youTube.effectiveQuality() == StreamQuality.High
+    }
+
+    private fun fallBack(resume: Boolean) {
+        if (!isStreamingHigh()) return
+        watch?.cancel()
+        watch = null
+        settings.update { it.copy(highQualityUnsupported = true) }
+        // 読み込み直すと、再生URLを「自動」の音質で取り直す
+        val position = player.currentPosition
+        val index = player.currentMediaItemIndex
+        player.stop()
+        player.seekTo(index, position)
+        player.prepare()
+        if (resume) player.play()
+    }
+
+    private companion object {
+        const val STALL_WITH_DATA_MS = 8_000L
+        const val STALL_MS = 30_000L
     }
 }
 

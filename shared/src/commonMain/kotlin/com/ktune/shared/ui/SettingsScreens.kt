@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LinearScale
 import androidx.compose.material.icons.filled.Lyrics
@@ -180,6 +181,23 @@ fun SettingsScreen(
                     summary = target.get(settings).label + (target.note?.let { tr("（$it）", " ($it)", " ($it)", " ($it)") } ?: ""),
                     icon = target.icon,
                     onClick = { dialog = SettingsDialog.Quality(target) },
+                )
+            }
+        }
+        // 再生サービスが「この端末では高音質が再生できない」と判断したときだけ出す
+        if (settings.highQualityUnsupported) {
+            item {
+                SwitchRow(
+                    tr("高音質の代わりに「自動」を使う", "Use Auto instead of High", "استخدام «تلقائي» بدلًا من «عالية»", "Uzi Aŭtomatan anstataŭ Alta"),
+                    summary = tr(
+                        "この端末では高音質の音源を再生できなかったため、自動でオンになりました",
+                        "Turned on automatically because High quality audio couldn't be played on this device",
+                        "فُعِّل تلقائيًا لأن الصوت عالي الجودة تعذّر تشغيله على هذا الجهاز",
+                        "Aŭtomate ŝaltita, ĉar alta kvalito ne ludeblis sur ĉi tiu aparato",
+                    ),
+                    icon = Icons.Default.Info,
+                    checked = true,
+                    onCheckedChange = { v -> onChange { it.copy(highQualityUnsupported = v) } },
                 )
             }
         }
