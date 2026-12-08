@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
@@ -100,6 +101,7 @@ fun CollectionMenuButton(
     onAddToQueueShuffled: () -> Unit,
     onDownloadAll: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
+    onDeletePlaylist: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
@@ -111,6 +113,7 @@ fun CollectionMenuButton(
         MenuItem(tr("再生キューに追加（シャッフル）", "Add to queue (shuffled)", "إضافة إلى قائمة التشغيل (عشوائيًا)", "Aldoni al la vico (miksite)"), Icons.Default.Shuffle) { open = false; onAddToQueueShuffled() }
         onAddToPlaylist?.let { add -> MenuItem(tr("プレイリストに追加", "Add to playlist", "إضافة إلى قائمة", "Aldoni al ludlisto"), Icons.Default.LibraryAdd) { open = false; add() } }
         onDownloadAll?.let { download -> MenuItem(tr("すべてダウンロード", "Download all", "تنزيل الكل", "Elŝuti ĉiujn"), Icons.Default.Download) { open = false; download() } }
+        onDeletePlaylist?.let { delete -> MenuItem(tr("プレイリストを削除", "Delete playlist", "حذف القائمة", "Forigi la ludliston"), Icons.Default.Delete) { open = false; delete() } }
     }
 }
 

@@ -48,6 +48,17 @@ data class CollectionPage(
     val thumbnailUrl: String?,
     val songs: List<Song>,
     val continuation: String?,
+    /** 自分の YouTube Music のプレイリストで、曲の追加・削除・並べ替えや削除ができる。 */
+    val editable: Boolean = false,
+    /** プレイリストの中での曲の ID（曲ID → setVideoId）。削除・並べ替えに使う。 */
+    val setVideoIds: Map<String, String> = emptyMap(),
+)
+
+/** プレイリストの続き（2ページ目以降）。 */
+data class CollectionChunk(
+    val songs: List<Song>,
+    val continuation: String?,
+    val setVideoIds: Map<String, String> = emptyMap(),
 )
 
 @Serializable

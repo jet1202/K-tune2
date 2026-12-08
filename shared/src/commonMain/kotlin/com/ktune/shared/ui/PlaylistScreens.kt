@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.i18n.tr
+import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.Song
 import com.ktune.shared.model.SongSort
 import com.ktune.shared.storage.LocalPlaylist
@@ -102,6 +103,9 @@ fun AddToPlaylistDialog(
     onAdd: (LocalPlaylist) -> Unit,
     onCreate: (String) -> Unit,
     onDismiss: () -> Unit,
+    /** 追加できる YouTube Music のプレイリスト（自分のもの）。 */
+    remotePlaylists: List<MusicItem.CollectionItem> = emptyList(),
+    onAddRemote: (MusicItem.CollectionItem) -> Unit = {},
 ) {
     var creating by remember { mutableStateOf(playlists.isEmpty()) }
     if (creating) {
@@ -138,6 +142,31 @@ fun AddToPlaylistDialog(
                         Column(Modifier.weight(1f)) {
                             Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(tr("${p.songs.size}曲", "${p.songs.size} songs", "الأغاني: ${p.songs.size}", "${p.songs.size} kantoj"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (remotePlaylists.isNotEmpty()) {
+                    item {
+                        Text(
+                            "YouTube Music",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(remotePlaylists, key = { "yt-${it.browseId}" }) { p ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onAddRemote(p) }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Artwork(p.thumbnailUrl, 40.dp, shape = RoundedCornerShape(5.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(p.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (p.subtitle.isNotBlank()) {
+                                    Text(p.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
                 }
@@ -314,6 +343,10 @@ fun PlaylistDialogs(
     onCreated: (id: String) -> Unit,
     /** 削除する直前に呼ぶ（開いていれば閉じる）。 */
     onDeleted: (id: String) -> Unit,
+    /** 追加先に出す YouTube Music のプレイリスト。 */
+    remotePlaylists: List<MusicItem.CollectionItem> = emptyList(),
+    /** YouTube Music のプレイリストに曲を追加する（結果の知らせは呼ぶ側で出す）。 */
+    onAddRemote: (MusicItem.CollectionItem, List<Song>) -> Unit = { _, _ -> },
 ) {
     val playlists by store.playlists.collectAsState()
     state.adding?.let { songs ->
@@ -337,6 +370,11 @@ fun PlaylistDialogs(
                 onMessage(tr("プレイリスト「$name」を作成しました", "Created playlist \"$name\"", "أُنشئت القائمة «$name»", "Kreis la ludliston „$name“"))
             },
             onDismiss = { state.adding = null },
+            remotePlaylists = remotePlaylists,
+            onAddRemote = { p ->
+                state.adding = null
+                onAddRemote(p, songs)
+            },
         )
     }
     if (state.creating) {

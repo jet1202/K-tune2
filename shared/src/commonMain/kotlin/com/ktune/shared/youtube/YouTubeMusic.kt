@@ -7,6 +7,7 @@ import com.ktune.shared.lyrics.LrcRedLyrics
 import com.ktune.shared.lyrics.Lyrics
 import com.ktune.shared.model.AccountInfo
 import com.ktune.shared.model.AuthSession
+import com.ktune.shared.model.CollectionChunk
 import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.CommentPage
 import com.ktune.shared.model.HomeSection
@@ -50,6 +51,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
+import kotlinx.serialization.json.JsonObject
 
 /**
  * YouTube Musicとの通信をまとめたクラス。
@@ -126,7 +128,7 @@ class YouTubeMusic(
     suspend fun collection(browseId: String): CollectionPage =
         Parsers.collection(innerTube.browse(client, browseId = browseId, setLogin = isLoggedIn).json())
 
-    suspend fun collectionMore(continuation: String): Pair<List<Song>, String?> =
+    suspend fun collectionMore(continuation: String): CollectionChunk =
         Parsers.collectionContinuation(
             innerTube.browse(client, continuation = continuation, setLogin = isLoggedIn).json(),
         )
@@ -137,11 +139,57 @@ class YouTubeMusic(
         var token = continuation
         var pages = 0
         while (token != null && pages++ < maxPages) {
-            val (more, next) = collectionMore(token)
-            songs += more
-            token = next
+            val chunk = collectionMore(token)
+            songs += chunk.songs
+            token = chunk.continuation
         }
         return songs
+    }
+
+    // ---------- 自分のプレイリストの編集 ----------
+
+    /** YouTube Music に非公開のプレイリストを作り、その browseId（VL…）を返す。 */
+    suspend fun createPlaylist(title: String): String {
+        requireLogin()
+        val body = innerTube.createPlaylist(client, title).requireSuccess()
+        val id = body.findFirst("playlistId").str ?: error(tr("プレイリストを作成できませんでした", "Couldn't create the playlist", "تعذّر إنشاء القائمة", "Ne eblis krei la ludliston"))
+        return "VL$id"
+    }
+
+    suspend fun deletePlaylist(browseId: String) {
+        requireLogin()
+        innerTube.deletePlaylist(client, browseId.removePrefix("VL")).requireSuccess()
+    }
+
+    /** 曲をプレイリストの最後に追加する。 */
+    suspend fun addToPlaylist(browseId: String, videoIds: List<String>) {
+        requireLogin()
+        for (videoId in videoIds) innerTube.addToPlaylist(client, browseId, videoId).requireSuccess()
+    }
+
+    /** プレイリストから曲を消す。[setVideoId] はプレイリストの中での曲の ID。 */
+    suspend fun removeFromPlaylist(browseId: String, setVideoId: String, videoId: String) {
+        requireLogin()
+        innerTube.removePlaylistSong(client, browseId, setVideoId, videoId).requireSuccess()
+    }
+
+    /** 曲を、[successorSetVideoId] の曲の前へ動かす（null なら最後へ）。 */
+    suspend fun movePlaylistSong(browseId: String, setVideoId: String, successorSetVideoId: String?) {
+        requireLogin()
+        innerTube.movePlaylistSong(client, browseId, setVideoId, successorSetVideoId).requireSuccess()
+    }
+
+    private fun requireLogin() = check(isLoggedIn) { tr("ログインが必要です", "You need to log in", "يلزم تسجيل الدخول", "Vi devas ensaluti") }
+
+    /** 変更の結果を確かめる。失敗なら例外にする。 */
+    private suspend fun HttpResponse.requireSuccess(): JsonElement {
+        val body = runCatching { json() }.getOrNull()
+        val failed = !status.isSuccess() || body?.findFirst("status").str.let { it != null && it != "STATUS_SUCCEEDED" }
+        if (failed) {
+            val message = body?.findFirst("error")?.get("message").str
+            error(tr("YouTube Music で変更できませんでした", "YouTube Music didn't accept the change", "لم يقبل YouTube Music التغيير", "YouTube Music ne akceptis la ŝanĝon") + (message?.let { " ($it)" } ?: " (HTTP ${status.value})"))
+        }
+        return body ?: JsonObject(emptyMap())
     }
 
     suspend fun search(query: String): List<HomeSection> =

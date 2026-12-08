@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ import com.ktune.shared.download.DownloadEntry
 import com.ktune.shared.download.DownloadStatus
 import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.AccountInfo
+import com.ktune.shared.model.CollectionChunk
 import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.HomeSection
 import com.ktune.shared.model.MusicItem
@@ -57,6 +59,8 @@ import com.ktune.shared.model.SongSort
 import com.ktune.shared.network.SmbServer
 import com.ktune.shared.storage.LocalPlaylist
 import com.ktune.shared.util.runCatchingCancellable
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /** 読み込み状態。 */
 sealed interface Load<out T> {
@@ -149,6 +153,8 @@ fun LibraryScreen(
     localPlaylists: List<LocalPlaylist> = emptyList(),
     onOpenLocalPlaylist: (LocalPlaylist) -> Unit = {},
     onCreatePlaylist: () -> Unit = {},
+    /** YouTube Music に新しいプレイリストを作る（ログインしているときだけ出す）。 */
+    onCreateYouTubePlaylist: () -> Unit = {},
     smbServers: List<SmbServer>? = null,
     onOpenSmb: (SmbServer) -> Unit = {},
     onEditSmb: (SmbServer) -> Unit = {},
@@ -167,7 +173,7 @@ fun LibraryScreen(
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(tr("ローカル", "Local", "محلي", "Lokaj")) }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         when (tab) {
-            0 -> YouTubeLibrary(isLoggedIn, pins, load, onRetry, onLogin, onOpen, contentPadding)
+            0 -> YouTubeLibrary(isLoggedIn, pins, load, onRetry, onLogin, onOpen, onCreateYouTubePlaylist, contentPadding)
             else -> LocalLibrary(
                 localPlaylists, onOpenLocalPlaylist, onCreatePlaylist,
                 downloads, currentVideoId, onPlayDownloads, onRetryDownload, downloadSort, onDownloadSortChange, contentPadding,
@@ -185,6 +191,7 @@ private fun YouTubeLibrary(
     onRetry: () -> Unit,
     onLogin: () -> Unit,
     onOpen: (MusicItem.CollectionItem) -> Unit,
+    onCreatePlaylist: () -> Unit,
     contentPadding: PaddingValues,
 ) {
     LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
@@ -214,6 +221,15 @@ private fun YouTubeLibrary(
             is Load.Failed -> item { ErrorMessage(load.message, onRetry, Modifier.height(240.dp)) }
             is Load.Ready -> {
                 item { SectionTitle(tr("プレイリスト", "Playlists", "القوائم", "Ludlistoj")) }
+                item(key = "new-playlist") {
+                    TwoLineRow(
+                        title = tr("新しいプレイリスト", "New playlist", "قائمة جديدة", "Nova ludlisto"),
+                        subtitle = "",
+                        onClick = onCreatePlaylist,
+                        titleColor = MaterialTheme.colorScheme.primary,
+                        artwork = { IconTile(Icons.Default.Add, MaterialTheme.colorScheme.surfaceVariant, tint = MaterialTheme.colorScheme.primary) },
+                    )
+                }
                 items(load.value, key = { it.browseId }) { CollectionRow(it, pinned = false, onClick = { onOpen(it) }) }
             }
         }
@@ -371,18 +387,23 @@ fun downloadSummary(entries: List<DownloadEntry>): String {
  * プレイリスト・アルバムの画面。
  * - 「再生」「シャッフル」はキューを入れ替える
  * - 曲をタップすると、その曲から最後までをキューに入れる
+ * - 自分の YouTube Music のプレイリスト（[CollectionPage.editable]）では、曲の削除と並べ替えができる
  */
 @Composable
 fun CollectionScreen(
     load: Load<CollectionPage>,
     onRetry: () -> Unit,
-    loadMore: suspend (String) -> Pair<List<Song>, String?>,
+    loadMore: suspend (String) -> CollectionChunk,
     currentVideoId: String?,
     onPlaySongs: (songs: List<Song>, startIndex: Int) -> Unit,
     onPlayAll: (shuffle: Boolean) -> Unit,
     contentPadding: PaddingValues,
     /** 曲の並べ替えを出すか（アルバムは曲順に意味があるので出さない）。 */
     sortable: Boolean = true,
+    /** 自分のプレイリストから曲を消す（setVideoId を渡す）。画面からはすぐに消す。 */
+    onRemoveSong: (song: Song, setVideoId: String) -> Unit = { _, _ -> },
+    /** 自分のプレイリストで曲を動かす。[successor] の前へ（null なら最後へ）。 */
+    onMoveSong: (setVideoId: String, successor: String?) -> Unit = { _, _ -> },
 ) {
     when (load) {
         Load.Loading -> Loading()
@@ -390,26 +411,36 @@ fun CollectionScreen(
         is Load.Ready -> {
             val page = load.value
             var songs by remember(page) { mutableStateOf(page.songs) }
+            var setVideoIds by remember(page) { mutableStateOf(page.setVideoIds) }
             var continuation by remember(page) { mutableStateOf(page.continuation) }
             var loadingMore by remember(page) { mutableStateOf(false) }
             var sort by rememberSaveable { mutableStateOf(SongSort.Added) }
             val shown = remember(songs, sort) { sort.apply(songs) }
+            // 手で並べ替えられるのは、自分のプレイリストを追加した順で、全部の曲がそろっているときだけ
+            val reorderable = page.editable && sort == SongSort.Added && continuation == null
+            var dragFrom by remember { mutableStateOf<Int?>(null) }
             val listState = rememberLazyListState()
+            val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+                val fromIndex = songs.indexOfFirst { it.videoId == from.key }
+                val toIndex = songs.indexOfFirst { it.videoId == to.key }
+                if (fromIndex >= 0 && toIndex >= 0) songs = songs.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+            }
             val nearEnd by remember {
                 derivedStateOf {
                     val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
                     last >= listState.layoutInfo.totalItemsCount - 5
                 }
             }
-            // 並べ替えるときは、全部の曲がそろっていないと正しく並ばないので、続きを最後まで読み込む
+            // 並べ替えや編集には全部の曲がそろっている必要があるので、そのときは続きを最後まで読み込む
             LaunchedEffect(nearEnd, continuation, sort) {
                 val token = continuation
-                if ((nearEnd || sort != SongSort.Added) && token != null && !loadingMore) {
+                if ((nearEnd || sort != SongSort.Added || page.editable) && token != null && !loadingMore) {
                     loadingMore = true
                     runCatchingCancellable { loadMore(token) }
-                        .onSuccess { (more, next) ->
-                            songs = (songs + more).distinctBy { it.videoId }
-                            continuation = next
+                        .onSuccess { chunk ->
+                            songs = (songs + chunk.songs).distinctBy { it.videoId }
+                            setVideoIds = setVideoIds + chunk.setVideoIds
+                            continuation = chunk.continuation
                         }
                         .onFailure { continuation = null }
                     loadingMore = false
@@ -417,7 +448,7 @@ fun CollectionScreen(
             }
 
             LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
-                item {
+                item(key = "header") {
                     Column(
                         Modifier.fillMaxWidth().padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -435,7 +466,7 @@ fun CollectionScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                         PlayShuffleButtons(
-                            onPlay = { if (sort == SongSort.Added) onPlayAll(false) else onPlaySongs(shown, 0) },
+                            onPlay = { if (sort == SongSort.Added && !page.editable) onPlayAll(false) else onPlaySongs(shown, 0) },
                             onShuffle = { onPlayAll(true) },
                             enabled = songs.isNotEmpty(),
                         )
@@ -444,7 +475,7 @@ fun CollectionScreen(
                     }
                 }
                 if (songs.isEmpty()) {
-                    item {
+                    item(key = "empty") {
                         Text(
                             tr("再生できる曲がありません", "No playable songs", "لا توجد أغانٍ قابلة للتشغيل", "Neniuj ludeblaj kantoj"),
                             modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -453,10 +484,42 @@ fun CollectionScreen(
                         )
                     }
                 }
-                itemsIndexed(shown, key = { i, s -> "$i-${s.videoId}" }) { index, song ->
-                    SongRow(song, onClick = { onPlaySongs(shown, index) }, isCurrent = song.videoId == currentVideoId)
+                itemsIndexed(shown, key = { _, s -> s.videoId }) { index, song ->
+                    val setVideoId = setVideoIds[song.videoId]
+                    ReorderableItem(reorderState, key = song.videoId, enabled = reorderable) { isDragging ->
+                        Surface(color = if (isDragging) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface) {
+                            SongRow(
+                                song,
+                                onClick = { onPlaySongs(shown, index) },
+                                isCurrent = song.videoId == currentVideoId,
+                                onRemoveFromPlaylist = if (page.editable && setVideoId != null) {
+                                    {
+                                        songs = songs.filterNot { it.videoId == song.videoId }
+                                        onRemoveSong(song, setVideoId)
+                                    }
+                                } else null,
+                                leading = if (reorderable && setVideoId != null) {
+                                    {
+                                        DragHandle(
+                                            onDragStarted = { dragFrom = songs.indexOfFirst { it.videoId == song.videoId } },
+                                            onDragStopped = {
+                                                val from = dragFrom
+                                                val to = songs.indexOfFirst { it.videoId == song.videoId }
+                                                dragFrom = null
+                                                if (from != null && to >= 0 && from != to) {
+                                                    val successor = songs.getOrNull(to + 1)?.let { setVideoIds[it.videoId] }
+                                                    onMoveSong(setVideoId, successor)
+                                                }
+                                            },
+                                            modifier = Modifier.padding(end = 8.dp),
+                                        )
+                                    }
+                                } else null,
+                            )
+                        }
+                    }
                 }
-                if (loadingMore) item { Loading(Modifier.height(64.dp)) }
+                if (loadingMore) item(key = "loading") { Loading(Modifier.height(64.dp)) }
             }
         }
     }

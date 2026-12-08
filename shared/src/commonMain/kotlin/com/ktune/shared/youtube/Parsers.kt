@@ -2,6 +2,7 @@ package com.ktune.shared.youtube
 
 import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.AccountInfo
+import com.ktune.shared.model.CollectionChunk
 import com.ktune.shared.model.CollectionKind
 import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.HomeSection
@@ -99,7 +100,8 @@ internal object Parsers {
         val albumArtist = header?.get("straplineTextOne").text
         // アルバムの画面なら、曲のアルバム名にアルバムの題名を入れる
         val albumTitle = title.takeIf { header != null && playlistShelf == null }
-        val songs = shelf.findAll("musicResponsiveListItemRenderer").mapNotNull { listItemSong(it) }
+        val items = shelf.findAll("musicResponsiveListItemRenderer")
+        val songs = items.mapNotNull { listItemSong(it) }
             .map { song ->
                 // アルバムの曲は個別のサムネイルやアーティスト名を持たないことがある
                 song.copy(
@@ -108,14 +110,28 @@ internal object Parsers {
                     album = song.album ?: albumTitle,
                 )
             }
-        return CollectionPage(title, subtitle, thumbnail, songs, continuation(shelf))
+        return CollectionPage(
+            title, subtitle, thumbnail, songs, continuation(shelf),
+            // 自分のプレイリストは、編集できる見出し（musicEditablePlaylistDetailHeaderRenderer）で届く
+            editable = root.findFirst("musicEditablePlaylistDetailHeaderRenderer") != null,
+            setVideoIds = setVideoIds(items),
+        )
     }
 
     /** 続きの読み込み（continuation）レスポンスから曲を取り出す。 */
-    fun collectionContinuation(root: JsonElement): Pair<List<Song>, String?> {
-        val songs = root.findAll("musicResponsiveListItemRenderer").mapNotNull { listItemSong(it) }
-        return songs to continuation(root)
+    fun collectionContinuation(root: JsonElement): CollectionChunk {
+        val items = root.findAll("musicResponsiveListItemRenderer")
+        return CollectionChunk(items.mapNotNull { listItemSong(it) }, continuation(root), setVideoIds(items))
     }
+
+    /** プレイリストの中での曲の ID（playlistSetVideoId）。曲ID → setVideoId。 */
+    private fun setVideoIds(items: List<JsonElement>): Map<String, String> =
+        items.mapNotNull { r ->
+            val data = r["playlistItemData"] ?: return@mapNotNull null
+            val videoId = data["videoId"].str ?: return@mapNotNull null
+            val setVideoId = data["playlistSetVideoId"].str ?: return@mapNotNull null
+            videoId to setVideoId
+        }.toMap()
 
     fun continuation(root: JsonElement): String? =
         root.findFirst("continuationCommand")?.get("token").str

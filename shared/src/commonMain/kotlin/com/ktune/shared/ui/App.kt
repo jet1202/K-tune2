@@ -157,6 +157,9 @@ fun KtuneApp(
         val playlistDialogs = remember { PlaylistDialogState() }
         val smbServers = platform.networkShares?.servers?.collectAsState()?.value
         var smbDialog by remember { mutableStateOf<SmbDialog?>(null) }
+        // YouTube Music のプレイリストの作成・削除のダイアログ
+        var creatingYouTubePlaylist by remember { mutableStateOf(false) }
+        var deletingYouTubePlaylist by remember { mutableStateOf<MusicItem.CollectionItem?>(null) }
         val downloadEntries = platform.downloads?.entries?.collectAsState()?.value
         val downloadStates = remember(downloadEntries) { downloadEntries?.associateBy { it.song.videoId } }
         val scope = rememberCoroutineScope()
@@ -198,6 +201,10 @@ fun KtuneApp(
         fun toast(message: String) {
             scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(message) }
         }
+
+        // 曲を追加できる YouTube Music のプレイリスト。「高く評価した曲」（LM）は追加先にしない
+        val ownYouTubePlaylists = (library as? Load.Ready)?.value.orEmpty()
+            .filter { it.kind == CollectionKind.Playlist && it.browseId.startsWith("VL") && it.browseId != "VLLM" }
 
         // 新しいバージョンのお知らせ。起動したときに1回だけ調べる
         var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
@@ -341,6 +348,7 @@ fun KtuneApp(
                                 actions = {
                                     if (route is Route.Collection && route.item.kind != CollectionKind.Artist) {
                                         val pinned = pins.any { it.browseId == route.item.browseId }
+                                        val editable = (page as? Load.Ready)?.value?.editable == true
                                         CollectionActions(
                                             pinned = pinned,
                                             onTogglePin = {
@@ -355,6 +363,7 @@ fun KtuneApp(
                                             },
                                             canDownload = platform.downloads != null,
                                             withFullSongs = ::withFullSongs,
+                                            onDelete = if (editable) ({ deletingYouTubePlaylist = route.item }) else null,
                                         )
                                     }
                                     if (route is Route.LocalPlaylist) {
@@ -404,6 +413,23 @@ fun KtuneApp(
                                 onPlayAll = { shuffle -> withFullSongs { player.playQueue(it, 0, shuffle) } },
                                 contentPadding = listPadding,
                                 sortable = route.item.kind != CollectionKind.Album,
+                                onRemoveSong = { song, setVideoId ->
+                                    val browseId = route.item.browseId
+                                    fullLists.removeIf { it == browseId }
+                                    scope.launch {
+                                        runCatchingCancellable { youTube.removeFromPlaylist(browseId, setVideoId, song.videoId) }
+                                            .onSuccess { toast(tr("「${song.title}」をプレイリストから削除しました", "Removed \"${song.title}\" from the playlist", "أُزيلت «${song.title}» من القائمة", "Forigis „${song.title}“ el la ludlisto")) }
+                                            .onFailure { toast(it.message ?: "Error"); retryPage() }
+                                    }
+                                },
+                                onMoveSong = { setVideoId, successor ->
+                                    val browseId = route.item.browseId
+                                    fullLists.removeIf { it == browseId }
+                                    scope.launch {
+                                        runCatchingCancellable { youTube.movePlaylistSong(browseId, setVideoId, successor) }
+                                            .onFailure { toast(it.message ?: "Error"); retryPage() }
+                                    }
+                                },
                             )
                             is Route.LocalPlaylist -> {
                                 val playlist = localPlaylists.firstOrNull { it.id == route.id }
@@ -524,6 +550,7 @@ fun KtuneApp(
                                     localPlaylists = localPlaylists,
                                     onOpenLocalPlaylist = { stack += Route.LocalPlaylist(it.id) },
                                     onCreatePlaylist = { playlistDialogs.creating = true },
+                                    onCreateYouTubePlaylist = { creatingYouTubePlaylist = true },
                                     smbServers = smbServers,
                                     onOpenSmb = { stack += Route.SmbFolder(it.id, it.path) },
                                     onEditSmb = { smbDialog = SmbDialog.Edit(it) },
@@ -576,7 +603,69 @@ fun KtuneApp(
                     onMessage = ::toast,
                     onCreated = { id -> stack += Route.LocalPlaylist(id) },
                     onDeleted = { id -> if ((stack.lastOrNull() as? Route.LocalPlaylist)?.id == id) stack.removeLastOrNull() },
+                    remotePlaylists = ownYouTubePlaylists,
+                    onAddRemote = { p, songs ->
+                        fullLists.removeIf { it == p.browseId }
+                        scope.launch {
+                            runCatchingCancellable { youTube.addToPlaylist(p.browseId, songs.map { it.videoId }) }
+                                .onSuccess {
+                                    toast(
+                                        if (songs.size == 1) tr("「${p.title}」に追加しました", "Added to \"${p.title}\"", "أُضيفت إلى «${p.title}»", "Aldonita al „${p.title}“")
+                                        else tr("「${p.title}」に${songs.size}曲を追加しました", "Added ${songs.size} songs to \"${p.title}\"", "أُضيفت الأغاني (${songs.size}) إلى «${p.title}»", "Aldonis ${songs.size} kantojn al „${p.title}“"),
+                                    )
+                                    // 開いているなら、追加した曲が見えるよう読み直す
+                                    if (collectionRoute?.item?.browseId == p.browseId) retryPage()
+                                }
+                                .onFailure { toast(it.message ?: "Error") }
+                        }
+                    },
                 )
+                if (creatingYouTubePlaylist) {
+                    PlaylistNameDialog(
+                        title = tr("YouTube Music に新しいプレイリスト", "New YouTube Music playlist", "قائمة جديدة في YouTube Music", "Nova ludlisto en YouTube Music"),
+                        confirmLabel = tr("作成", "Create", "إنشاء", "Krei"),
+                        onConfirm = { name ->
+                            creatingYouTubePlaylist = false
+                            scope.launch {
+                                runCatchingCancellable { youTube.createPlaylist(name) }
+                                    .onSuccess { browseId ->
+                                        toast(tr("プレイリスト「$name」を作成しました（非公開）", "Created private playlist \"$name\"", "أُنشئت القائمة الخاصة «$name»", "Kreis la privatan ludliston „$name“"))
+                                        retryLibrary()
+                                        stack += Route.Collection(MusicItem.CollectionItem(browseId, name, "", null, CollectionKind.Playlist))
+                                    }
+                                    .onFailure { toast(it.message ?: "Error") }
+                            }
+                        },
+                        onDismiss = { creatingYouTubePlaylist = false },
+                    )
+                }
+                deletingYouTubePlaylist?.let { item ->
+                    ConfirmDialog(
+                        title = tr("「${item.title}」を削除しますか？", "Delete \"${item.title}\"?", "حذف «${item.title}»؟", "Ĉu forigi „${item.title}“?"),
+                        text = tr(
+                            "YouTube Music からプレイリストが削除されます。元に戻せません。",
+                            "The playlist will be deleted from YouTube Music. This can't be undone.",
+                            "ستُحذف القائمة من YouTube Music. لا يمكن التراجع عن ذلك.",
+                            "La ludlisto estos forigita el YouTube Music. Tio ne malfareblas.",
+                        ),
+                        confirmLabel = tr("削除", "Delete", "حذف", "Forigi"),
+                        onConfirm = {
+                            deletingYouTubePlaylist = null
+                            scope.launch {
+                                runCatchingCancellable { youTube.deletePlaylist(item.browseId) }
+                                    .onSuccess {
+                                        stack.removeAll { it is Route.Collection && it.item.browseId == item.browseId }
+                                        if (pins.any { it.browseId == item.browseId }) pinStore.toggle(item)
+                                        fullLists.removeIf { it == item.browseId }
+                                        retryLibrary()
+                                        toast(tr("プレイリストを削除しました", "Playlist deleted", "حُذفت القائمة", "Ludlisto forigita"))
+                                    }
+                                    .onFailure { toast(it.message ?: "Error") }
+                            }
+                        },
+                        onDismiss = { deletingYouTubePlaylist = null },
+                    )
+                }
                 val shares = platform.networkShares
                 smbDialog?.let { dialog ->
                     if (shares == null) return@let
@@ -609,6 +698,8 @@ private fun CollectionActions(
     onTogglePin: () -> Unit,
     canDownload: Boolean,
     withFullSongs: ((List<Song>) -> Unit) -> Unit,
+    /** 自分の YouTube Music のプレイリストを削除する。null なら出さない。 */
+    onDelete: (() -> Unit)? = null,
 ) {
     val songActions = LocalSongActions.current
     IconButton(onClick = onTogglePin) {
@@ -624,6 +715,7 @@ private fun CollectionActions(
         onAddToQueueShuffled = { withFullSongs { songActions.addToQueue(it.shuffled()) } },
         onDownloadAll = if (canDownload) ({ withFullSongs(songActions::download) }) else null,
         onAddToPlaylist = { withFullSongs(songActions::addToPlaylist) },
+        onDeletePlaylist = onDelete,
     )
 }
 
