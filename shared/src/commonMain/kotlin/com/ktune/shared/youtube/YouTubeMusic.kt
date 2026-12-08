@@ -14,6 +14,7 @@ import com.ktune.shared.model.HomeSection
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.model.Song
+import com.ktune.shared.model.SongMatch
 import com.ktune.shared.model.SongText
 import com.ktune.shared.network.createHttpClient
 import com.ktune.shared.settings.SourceIds
@@ -411,34 +412,26 @@ class YouTubeMusic(
 
     /**
      * 同じ曲の音源版（[wantSong]）または MV 版を、YouTube Music の検索で探す。
-     * 曲名とアーティスト名が合うものだけを使う。
+     * 別バージョン（インスト・ライブなど）や長さが合わないものは使わず、いちばん近いものを選ぶ（[SongMatch.pick]）。
      */
     private suspend fun findVersion(song: Song, wantSong: Boolean): String? {
         val cacheKey = song.videoId to wantSong
         streamMutex.withLock { if (cacheKey in versionCache) return versionCache[cacheKey] }
+        val found = searchVersion(song, wantSong)?.videoId
+        streamMutex.withLock { versionCache[cacheKey] = found }
+        return found
+    }
+
+    /** [findVersion] の検索と選択（覚えておかない）。良い候補がなければ null。 */
+    internal suspend fun searchVersion(song: Song, wantSong: Boolean): Song? {
         val title = SongText.cleanTitle(song.title)
         val artist = SongText.mainArtist(song.artists)
         val params = if (wantSong) SEARCH_SONGS else SEARCH_VIDEOS
         val results = innerTube.search(client, query = "$title $artist".trim(), params = params, setLogin = isLoggedIn).json()
         val candidates = Parsers.search(results).flatMap { it.items }.filterIsInstance<MusicItem.SongItem>().map { it.song }
-        val found = candidates.firstOrNull { c -> c.videoId != song.videoId && sameSong(song, title, artist, c) }?.videoId
-        streamMutex.withLock { versionCache[cacheKey] = found }
-        return found
-    }
-
-    private fun sameSong(original: Song, title: String, artist: String, candidate: Song): Boolean {
-        fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
-        val a = norm(title)
-        val b = norm(SongText.cleanTitle(candidate.title))
-        if (a.isEmpty() || b.isEmpty()) return false
-        val titleOk = a == b || (a.length >= 3 && b.contains(a)) || (b.length >= 3 && a.contains(b))
-        val artistOk = artist.isBlank() || norm(candidate.artists).contains(norm(artist)) ||
-            norm(candidate.title).contains(norm(artist)) || norm(artist).contains(norm(candidate.artists).ifEmpty { "-" })
-        // 長さが大きく違うものは、予告編やショート版など別物とみなす（MV は前後に映像が付くので少し長め）
-        val d1 = SongText.parseDurationSec(original.durationText)
-        val d2 = SongText.parseDurationSec(candidate.durationText)
-        val durationOk = d1 == null || d2 == null || d2.toDouble() / d1 in 0.8..1.6
-        return titleOk && artistOk && durationOk && original.videoId != candidate.videoId
+        // 音源を探すなら元は MV、MV を探すなら元は音源
+        val rule = if (wantSong) SongMatch.DurationRule.OriginalIsVideo else SongMatch.DurationRule.CandidateIsVideo
+        return SongMatch.pick(song, candidates, rule)
     }
 
     private val videoTypeCache = LruCache<String, String?>(500)

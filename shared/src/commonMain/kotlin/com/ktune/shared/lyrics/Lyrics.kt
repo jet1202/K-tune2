@@ -3,6 +3,7 @@ package com.ktune.shared.lyrics
 import com.ktune.shared.AppInfo
 import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.Song
+import com.ktune.shared.model.SongMatch
 import com.ktune.shared.model.SongText
 import com.ktune.shared.util.doubleOrNull
 import com.ktune.shared.util.runCatchingCancellable
@@ -112,8 +113,9 @@ class LrcLib(private val http: HttpClient) {
             } as? JsonArray
         }.getOrNull().orEmpty().filterIsInstance<JsonObject>()
 
-        // 長さが近いものを優先し、同期歌詞があるものを選ぶ
+        // 長さが近いものを優先し、同期歌詞があるものを選ぶ。元の曲名にないバージョン表記（ライブなど）が付いたものは使わない
         val candidates = results
+            .filterNot { r -> SongMatch.hasExtraVersion(song.title, r.stringOrNull("trackName").orEmpty()) }
             .filter { r -> durationSec == null || r.doubleOrNull("duration")?.let { abs(it - durationSec) <= 5 } ?: true }
             .sortedBy { r -> durationSec?.let { d -> r.doubleOrNull("duration")?.let { abs(it - d) } } ?: 0.0 }
         candidates.firstNotNullOfOrNull { it.toLyrics(durationSec)?.takeIf { l -> l.synced } }?.let { return it }

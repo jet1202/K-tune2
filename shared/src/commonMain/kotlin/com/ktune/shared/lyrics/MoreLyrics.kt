@@ -3,6 +3,7 @@ package com.ktune.shared.lyrics
 import com.ktune.shared.AppInfo
 import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.Song
+import com.ktune.shared.model.SongMatch
 import com.ktune.shared.model.SongText
 import com.ktune.shared.util.doubleOrNull
 import com.ktune.shared.util.stringOrNull
@@ -32,13 +33,14 @@ object LyricsMatch {
 
     /**
      * いちばん合う候補。長さが分かっていれば近いもの（差が [MAX_DURATION_DIFF_SEC] 秒以内）だけを使い、
-     * 曲名かアーティスト名のどちらかは合っていること。
+     * 曲名かアーティスト名のどちらかは合っていること。元の曲名にないバージョン表記（インスト・ライブなど）が付いたものは使わない。
      */
     fun pick(song: Song, candidates: List<LyricsCandidate>): LyricsCandidate? {
         val title = norm(SongText.cleanTitle(song.title))
         val artist = norm(SongText.mainArtist(song.artists))
         val duration = SongText.parseDurationSec(song.durationText)
         return candidates
+            .filterNot { c -> SongMatch.hasExtraVersion(song.title, c.title) }
             .filter { c -> duration == null || c.durationSec == null || abs(c.durationSec - duration) <= MAX_DURATION_DIFF_SEC }
             .map { c ->
                 val t = norm(c.title)
