@@ -114,11 +114,10 @@ fun MiniPlayer(state: PlayerState, controller: PlayerController, onExpand: () ->
                 Artwork(song.thumbnailUrl, 44.dp, shape = RoundedCornerShape(6.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                    Text(
+                    // 長い曲名は見切れずに流れる
+                    MarqueeText(song.title, fontWeight = FontWeight.Medium)
+                    MarqueeText(
                         song.artists,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -225,19 +224,16 @@ fun NowPlayingScreen(
 
             Spacer(Modifier.height(16.dp))
             Column(Modifier.fillMaxWidth()) {
-                Text(
+                // 長い曲名・アーティスト名は見切れずに流れる
+                MarqueeText(
                     song.title,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                Text(
+                MarqueeText(
                     song.artists,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
