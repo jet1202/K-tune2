@@ -4,8 +4,35 @@ Android向けの、シンプルな YouTube Music クライアントです。
 Kotlin Multiplatform + Compose Multiplatform で作っています。
 
 > [!NOTE]
-> 個人開発の非公式アプリです。Google / YouTube とは関係ありません。
+> 非公式アプリです。Google / YouTube とは関係ありません。
 > YouTube の非公開APIを使っているため、仕様変更で動かなくなることがあります。
+
+*An unofficial, simple YouTube Music client for Android. The app is available in Japanese, English, Arabic and Esperanto. Download the APK from [Releases](https://github.com/virtual-ict-lab/K-tune2/releases).*
+
+## インストール
+
+1. [Releases](https://github.com/virtual-ict-lab/K-tune2/releases) から最新の `K-tune2-vX.Y.Z.apk` をダウンロードします
+2. 端末で開いてインストールします（初めてのときは「提供元不明のアプリ」のインストールを許可してください）
+
+対応：Android 8.0 以降
+
+新しいバージョンが出ると、アプリを起動したときにお知らせが出ます。新しい APK をそのまま上書きでインストールすれば、データは残ります。
+
+> [!IMPORTANT]
+> **v0.13.0 以前を使っている方へ**：v1.0.0 から、APK に署名する鍵を正式なものに変えました。
+> そのため v0.13.0 以前のアプリには上書きでインストールできません。**一度アンインストールしてから** v1.0.0 を入れてください。
+> アンインストールすると、ログイン情報・ダウンロードした曲・アプリ内のプレイリスト・共有フォルダの登録・設定が消えます。
+
+### 本物の APK か確かめる
+
+v1.0.0 以降の APK は、次の証明書で署名しています。
+
+```
+CN=K-tune2, O=virtual-ict-lab
+SHA-256: 9A:D3:2F:07:83:01:1C:D0:BF:6B:C8:C6:FA:02:DB:D0:FD:5B:62:0B:C0:3D:EC:50:A3:29:61:3F:25:E8:B1:DE
+```
+
+Android SDK の `apksigner verify --print-certs K-tune2-vX.Y.Z.apk` で確かめられます。
 
 ## できること
 
@@ -38,11 +65,27 @@ Kotlin Multiplatform + Compose Multiplatform で作っています。
 - 日本語・英語・アラビア語・エスペラントの表示（設定の「言語」で切り替え。最初は端末の言語に合わせる。アラビア語は右から左に並べる。YouTube Music のホームの見出しなども同じ言語になる。エスペラントのときは YouTube Music の内容は英語）
 - 新しいバージョンのお知らせ（起動したときに GitHub のリリースを確認。「この版は通知しない」も選べる。設定でオフにできる）
 
+## プライバシー
+
+このアプリはサーバーを持たず、利用状況の収集や広告もありません。外部とやりとりするのは次の場合だけです。
+
+| 相手 | 送るもの | いつ |
+|---|---|---|
+| YouTube / YouTube Music | 検索した言葉、再生する曲、ログインしていればそのアカウントの情報 | 曲を探す・再生するとき |
+| 歌詞の取得元（LRCLIB・lrc.red・KuGou） | 再生中の曲の曲名・アーティスト名・長さ | 歌詞を表示するとき（設定の「歌詞の取得元」でオフにできる） |
+| 自分で登録したアドオンのサーバー | 再生する曲の ID・曲名・アーティスト名など | アドオンを登録して、曲を読み込むとき |
+| GitHub | なし（リリースの一覧を読むだけ） | 起動したとき（設定でオフにできる） |
+| 自分で登録した共有フォルダ（SMB） | ユーザー名・パスワード | 共有フォルダを開くとき |
+
+- ログイン情報（Cookie）は、端末の中のアプリ専用の領域にだけ保存します。Android のバックアップにも含めません
+- 共有フォルダのパスワードは、Android Keystore の鍵で暗号化して保存します
+- Google のパスワードは、アプリ内に表示した Google のログインページに直接入力するので、アプリは受け取りません
+
 ## 構成
 
 | モジュール | 内容 |
 |---|---|
-| `shared` | Android・PC共通。YouTube Music との通信、全画面のUI（Compose Multiplatform） |
+| `shared` | 共通部分。YouTube Music との通信、全画面のUI（Compose Multiplatform）、表示の翻訳 |
 | `androidApp` | Android専用。再生サービス（Media3 / ExoPlayer）、ログイン画面、ログイン情報の保存 |
 
 主なライブラリ：
@@ -60,6 +103,17 @@ Kotlin Multiplatform + Compose Multiplatform で作っています。
 ```
 
 APK は `androidApp/build/outputs/apk/release/` に出力されます（R8で最適化済み）。
+
+リポジトリのいちばん上に `keystore.properties` があれば、その鍵で署名します。なければデバッグ用の鍵で署名します（その APK は正式版に上書きできません）。
+
+```
+storeFile=C:/path/to/release.jks
+storePassword=…
+keyAlias=…
+keyPassword=…
+```
+
+`keystore.properties` と鍵ファイルは、リポジトリに入れないでください（`.gitignore` で除外しています）。
 
 ## 未対応
 
