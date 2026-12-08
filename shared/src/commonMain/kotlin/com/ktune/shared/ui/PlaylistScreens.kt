@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
@@ -224,14 +225,16 @@ fun LocalPlaylistScreen(
     onMove: (from: Int, to: Int) -> Unit,
     onRemove: (index: Int) -> Unit,
     contentPadding: PaddingValues,
+    /** 右上のメニューの「並べ替え」で入る、手で並べ替える状態か。 */
+    reordering: Boolean = false,
 ) {
     // 並べ替え中は画面の中だけで動かし、指を離したときに保存する
     var songs by remember { mutableStateOf(playlist.songs) }
     var dragFrom by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(playlist.songs) { if (dragFrom == null) songs = playlist.songs }
-    // 手で並べ替えられるのは、追加した順で表示しているときだけ
-    val reorderable = sort == SongSort.Added
-    val shown = if (reorderable) songs else remember(playlist.songs, sort) { sort.apply(playlist.songs) }
+    // 手で並べ替えられるのは、並べ替えの状態で「デフォルト」（並べてある順）で表示しているときだけ
+    val reorderable = reordering && sort == SongSort.Default
+    val shown = if (sort == SongSort.Default) songs else remember(playlist.songs, sort) { sort.apply(playlist.songs) }
     val listState = rememberLazyListState()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         // 先頭の1行（見出し）の分だけずれる
@@ -250,8 +253,13 @@ fun LocalPlaylistScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                PlayShuffleButtons(onPlay = { onPlay(shown, 0, false) }, onShuffle = { onPlay(shown, 0, true) }, enabled = shown.isNotEmpty())
-                if (shown.size > 1) SongSortButton(sort, onSortChange)
+                PlayShuffleButtons(
+                    onPlay = { onPlay(shown, 0, false) },
+                    onShuffle = { onPlay(shown, 0, true) },
+                    enabled = shown.isNotEmpty(),
+                    trailing = if (shown.size > 1 && !reordering) ({ SongSortButton(sort, SongSort.playlistOptions, onSortChange) }) else null,
+                )
+                if (reordering) ReorderHint(loading = false)
                 ListDownloadProgress(shown, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
             }
         }
@@ -266,7 +274,7 @@ fun LocalPlaylistScreen(
             }
         }
         itemsIndexed(shown, key = { _, s -> s.videoId }) { index, song ->
-            ReorderableItem(reorderState, key = song.videoId) { isDragging ->
+            ReorderableItem(reorderState, key = song.videoId, enabled = reorderable) { isDragging ->
                 Surface(color = if (isDragging) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface) {
                     SongRow(
                         song,
@@ -298,6 +306,22 @@ fun LocalPlaylistScreen(
     }
 }
 
+/** 右上のメニューの「並べ替え」。 */
+internal fun reorderLabel(): String = tr("並べ替え", "Reorder", "إعادة الترتيب", "Reordigi")
+
+/** 手で並べ替えている間、一覧の上に出す説明。[loading] なら、全曲の読み込みを待っていることを知らせる。 */
+@Composable
+fun ReorderHint(loading: Boolean) {
+    Text(
+        if (loading) tr("全曲を読み込んでいます…", "Loading all songs…", "جارٍ تحميل كل الأغاني…", "Ŝargante ĉiujn kantojn…")
+        else tr("つまみをドラッグして並べ替え、右上の「完了」で終わります", "Drag the handles to reorder, then tap \"Done\" at the top right", "اسحب المقابض لإعادة الترتيب، ثم انقر «تم» في الأعلى", "Trenu la tenilojn por reordigi, poste tuŝu „Farite“ supre dekstre"),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.primary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
 /** アプリ内のプレイリスト画面の右上のメニュー。 */
 @Composable
 fun LocalPlaylistMenuButton(
@@ -307,6 +331,7 @@ fun LocalPlaylistMenuButton(
     onDownloadAll: (() -> Unit)?,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onReorder: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, contentDescription = tr("メニュー", "Menu", "القائمة", "Menuo")) }
@@ -316,6 +341,7 @@ fun LocalPlaylistMenuButton(
             MenuItem(tr("再生キューに追加", "Add to queue", "إضافة إلى قائمة التشغيل", "Aldoni al la vico"), Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; onAddToQueue() }
             onDownloadAll?.let { download -> MenuItem(tr("すべてダウンロード", "Download all", "تنزيل الكل", "Elŝuti ĉiujn"), Icons.Default.Download) { open = false; download() } }
         }
+        onReorder?.let { reorder -> MenuItem(reorderLabel(), Icons.Default.SwapVert) { open = false; reorder() } }
         MenuItem(tr("名前を変更", "Rename", "إعادة التسمية", "Renomi"), Icons.Default.Edit) { open = false; onRename() }
         MenuItem(tr("プレイリストを削除", "Delete playlist", "حذف القائمة", "Forigi la ludliston"), Icons.Default.Delete) { open = false; onDelete() }
     }

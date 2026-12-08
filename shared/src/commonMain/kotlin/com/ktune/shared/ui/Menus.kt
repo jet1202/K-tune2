@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -37,6 +39,7 @@ import com.ktune.shared.download.DownloadEntry
 import com.ktune.shared.download.DownloadStatus
 import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.Song
+import com.ktune.shared.util.runCatchingCancellable
 
 /** 曲のメニューから呼ぶ操作。画面ごとに渡さずに済むよう CompositionLocal で配る。 */
 interface SongActions {
@@ -102,6 +105,7 @@ fun CollectionMenuButton(
     onDownloadAll: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
     onDeletePlaylist: (() -> Unit)? = null,
+    onReorder: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
@@ -113,12 +117,22 @@ fun CollectionMenuButton(
         MenuItem(tr("再生キューに追加（シャッフル）", "Add to queue (shuffled)", "إضافة إلى قائمة التشغيل (عشوائيًا)", "Aldoni al la vico (miksite)"), Icons.Default.Shuffle) { open = false; onAddToQueueShuffled() }
         onAddToPlaylist?.let { add -> MenuItem(tr("プレイリストに追加", "Add to playlist", "إضافة إلى قائمة", "Aldoni al ludlisto"), Icons.Default.LibraryAdd) { open = false; add() } }
         onDownloadAll?.let { download -> MenuItem(tr("すべてダウンロード", "Download all", "تنزيل الكل", "Elŝuti ĉiujn"), Icons.Default.Download) { open = false; download() } }
+        onReorder?.let { reorder -> MenuItem(reorderLabel(), Icons.Default.SwapVert) { open = false; reorder() } }
         onDeletePlaylist?.let { delete -> MenuItem(tr("プレイリストを削除", "Delete playlist", "حذف القائمة", "Forigi la ludliston"), Icons.Default.Delete) { open = false; delete() } }
     }
 }
 
+/**
+ * 曲の情報のダイアログ。[loadViewCount] を渡すと、開いたときに再生回数を取得して表示する
+ * （共有フォルダの曲など、再生回数のない曲では null を渡す）。
+ */
 @Composable
-fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
+fun SongInfoDialog(song: Song, onDismiss: () -> Unit, loadViewCount: (suspend (String) -> Long?)? = null) {
+    // null：読み込み中、Result の中身が null：取得できなかった
+    var viewCount by remember(song.videoId) { mutableStateOf<Result<Long?>?>(null) }
+    if (loadViewCount != null) {
+        LaunchedEffect(song.videoId) { viewCount = runCatchingCancellable { loadViewCount(song.videoId) } }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("閉じる", "Close", "إغلاق", "Fermi")) } },
@@ -130,6 +144,17 @@ fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
                     InfoLine(tr("アーティスト", "Artist", "الفنان", "Artisto"), song.artists.ifBlank { tr("不明", "Unknown", "غير معروف", "Nekonata") })
                     song.album?.let { InfoLine(tr("アルバム", "Album", "الألبوم", "Albumo"), it) }
                     song.durationText?.let { InfoLine(tr("長さ", "Length", "المدة", "Daŭro"), it) }
+                    if (loadViewCount != null) {
+                        val count = viewCount
+                        InfoLine(
+                            tr("再生回数", "Views", "عدد المشاهدات", "Spektoj"),
+                            when (val n = count?.getOrNull()) {
+                                null -> if (count == null) tr("読み込み中…", "Loading…", "جارٍ التحميل…", "Ŝargante…")
+                                else tr("取得できませんでした", "Couldn't get it", "تعذّر الحصول عليه", "Ne eblis akiri")
+                                else -> tr("${groupDigits(n)} 回", "${groupDigits(n)} views", "${groupDigits(n)} مشاهدة", "${groupDigits(n)} spektoj")
+                            },
+                        )
+                    }
                     InfoLine(tr("動画ID", "Video ID", "معرّف الفيديو", "ID de la filmeto"), song.videoId)
                     InfoLine("URL", "https://music.youtube.com/watch?v=${song.videoId}")
                 }
@@ -137,6 +162,10 @@ fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
         },
     )
 }
+
+/** 3けたごとにカンマで区切る（1234567 → 1,234,567）。 */
+internal fun groupDigits(n: Long): String =
+    if (n < 0) "-" + groupDigits(-n) else n.toString().reversed().chunked(3).joinToString(",").reversed()
 
 @Composable
 internal fun InfoLine(label: String, value: String) {

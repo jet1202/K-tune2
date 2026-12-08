@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -307,8 +306,12 @@ private fun LocalLibrary(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
-                PlayShuffleButtons(onPlay = { onPlay(songs, 0, false) }, onShuffle = { onPlay(songs, 0, true) }, enabled = songs.isNotEmpty())
-                if (songs.size > 1) SongSortButton(sort, onSortChange, Modifier.offset(x = (-12).dp))
+                PlayShuffleButtons(
+                    onPlay = { onPlay(songs, 0, false) },
+                    onShuffle = { onPlay(songs, 0, true) },
+                    enabled = songs.isNotEmpty(),
+                    trailing = if (songs.size > 1) ({ SongSortButton(sort, SongSort.downloadOptions, onSortChange) }) else null,
+                )
             }
         }
         if (pending.isNotEmpty()) {
@@ -400,6 +403,10 @@ fun CollectionScreen(
     contentPadding: PaddingValues,
     /** 曲の並べ替えを出すか（アルバムは曲順に意味があるので出さない）。 */
     sortable: Boolean = true,
+    sort: SongSort = SongSort.Default,
+    onSortChange: (SongSort) -> Unit = {},
+    /** 右上のメニューの「並べ替え」で入る、手で並べ替える状態か。自分のプレイリストを「デフォルト」で表示しているときだけ使える。 */
+    reordering: Boolean = false,
     /** 自分のプレイリストから曲を消す（setVideoId を渡す）。画面からはすぐに消す。 */
     onRemoveSong: (song: Song, setVideoId: String) -> Unit = { _, _ -> },
     /** 自分のプレイリストで曲を動かす。[successor] の前へ（null なら最後へ）。 */
@@ -414,10 +421,9 @@ fun CollectionScreen(
             var setVideoIds by remember(page) { mutableStateOf(page.setVideoIds) }
             var continuation by remember(page) { mutableStateOf(page.continuation) }
             var loadingMore by remember(page) { mutableStateOf(false) }
-            var sort by rememberSaveable { mutableStateOf(SongSort.Added) }
             val shown = remember(songs, sort) { sort.apply(songs) }
-            // 手で並べ替えられるのは、自分のプレイリストを追加した順で、全部の曲がそろっているときだけ
-            val reorderable = page.editable && sort == SongSort.Added && continuation == null
+            // 手で並べ替えられるのは、自分のプレイリストを「デフォルト」で表示していて、全部の曲がそろっているときだけ
+            val reorderable = reordering && page.editable && sort == SongSort.Default && continuation == null
             var dragFrom by remember { mutableStateOf<Int?>(null) }
             val listState = rememberLazyListState()
             val reorderState = rememberReorderableLazyListState(listState) { from, to ->
@@ -434,7 +440,7 @@ fun CollectionScreen(
             // 並べ替えや編集には全部の曲がそろっている必要があるので、そのときは続きを最後まで読み込む
             LaunchedEffect(nearEnd, continuation, sort) {
                 val token = continuation
-                if ((nearEnd || sort != SongSort.Added || page.editable) && token != null && !loadingMore) {
+                if ((nearEnd || sort != SongSort.Default || page.editable) && token != null && !loadingMore) {
                     loadingMore = true
                     runCatchingCancellable { loadMore(token) }
                         .onSuccess { chunk ->
@@ -466,11 +472,12 @@ fun CollectionScreen(
                         }
                         Spacer(Modifier.height(12.dp))
                         PlayShuffleButtons(
-                            onPlay = { if (sort == SongSort.Added && !page.editable) onPlayAll(false) else onPlaySongs(shown, 0) },
+                            onPlay = { if (sort == SongSort.Default && !page.editable) onPlayAll(false) else onPlaySongs(shown, 0) },
                             onShuffle = { onPlayAll(true) },
                             enabled = songs.isNotEmpty(),
+                            trailing = if (sortable && songs.size > 1 && !reordering) ({ SongSortButton(sort, SongSort.playlistOptions, onSortChange) }) else null,
                         )
-                        if (sortable && songs.size > 1) SongSortButton(sort, { sort = it })
+                        if (reordering) ReorderHint(loading = continuation != null)
                         ListDownloadProgress(songs, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                     }
                 }

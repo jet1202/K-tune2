@@ -38,6 +38,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -50,6 +51,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +69,7 @@ import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.CommentPage
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.Song
+import com.ktune.shared.model.SongSort
 import com.ktune.shared.network.NetworkShares
 import com.ktune.shared.network.SmbServer
 import com.ktune.shared.network.SmbSongs
@@ -160,6 +163,8 @@ fun KtuneApp(
         // YouTube Music のプレイリストの作成・削除のダイアログ
         var creatingYouTubePlaylist by remember { mutableStateOf(false) }
         var deletingYouTubePlaylist by remember { mutableStateOf<MusicItem.CollectionItem?>(null) }
+        // 手で並べ替えている画面（[reorderKey]）。ほかの画面へ移ったら終わる
+        var reorderingKey by remember { mutableStateOf<String?>(null) }
         val downloadEntries = platform.downloads?.entries?.collectAsState()?.value
         val downloadStates = remember(downloadEntries) { downloadEntries?.associateBy { it.song.videoId } }
         val scope = rememberCoroutineScope()
@@ -302,8 +307,12 @@ fun KtuneApp(
             }
         }
 
-        PlatformBackHandler(enabled = nowPlayingOpen || stack.isNotEmpty()) {
-            if (nowPlayingOpen) nowPlayingOpen = false else stack.removeLastOrNull()
+        PlatformBackHandler(enabled = nowPlayingOpen || stack.isNotEmpty() || reorderingKey != null) {
+            when {
+                nowPlayingOpen -> nowPlayingOpen = false
+                reorderingKey != null -> reorderingKey = null
+                else -> stack.removeLastOrNull()
+            }
         }
 
         CompositionLocalProvider(LocalSongActions provides songActions, LocalDownloadStates provides downloadStates) {
@@ -314,6 +323,11 @@ fun KtuneApp(
                 val (page, retryPage) = rememberLoad(collectionRoute?.item?.browseId, session) {
                     collectionRoute?.let { youTube.collection(it.item.browseId) }
                 }
+                // 開いているプレイリストの曲の並べ方（YouTube Music のプレイリストは画面ごと。最初は「デフォルト」）
+                var collectionSort by rememberSaveable(collectionRoute?.item?.browseId) { mutableStateOf(SongSort.Default) }
+                val reorderKey = route?.reorderKey()
+                val reordering = reorderingKey != null && reorderingKey == reorderKey
+                LaunchedEffect(reorderKey) { if (reorderingKey != reorderKey) reorderingKey = null }
 
                 fun withFullSongs(action: (List<Song>) -> Unit) {
                     val r = collectionRoute ?: return
@@ -346,7 +360,9 @@ fun KtuneApp(
                                     }
                                 },
                                 actions = {
-                                    if (route is Route.Collection && route.item.kind != CollectionKind.Artist) {
+                                    if (reordering) {
+                                        TextButton(onClick = { reorderingKey = null }) { Text(tr("完了", "Done", "تم", "Farite")) }
+                                    } else if (route is Route.Collection && route.item.kind != CollectionKind.Artist) {
                                         val pinned = pins.any { it.browseId == route.item.browseId }
                                         val editable = (page as? Load.Ready)?.value?.editable == true
                                         CollectionActions(
@@ -364,9 +380,13 @@ fun KtuneApp(
                                             canDownload = platform.downloads != null,
                                             withFullSongs = ::withFullSongs,
                                             onDelete = if (editable) ({ deletingYouTubePlaylist = route.item }) else null,
+                                            onReorder = if (editable) ({
+                                                // 並べ替えは、YouTube Music に並べてある順（デフォルト）で行う
+                                                collectionSort = SongSort.Default
+                                                reorderingKey = reorderKey
+                                            }) else null,
                                         )
-                                    }
-                                    if (route is Route.LocalPlaylist) {
+                                    } else if (route is Route.LocalPlaylist) {
                                         val songs = localPlaylists.firstOrNull { it.id == route.id }?.songs.orEmpty()
                                         LocalPlaylistMenuButton(
                                             hasSongs = songs.isNotEmpty(),
@@ -375,6 +395,10 @@ fun KtuneApp(
                                             onDownloadAll = platform.downloads?.let { { songActions.download(songs) } },
                                             onRename = { playlistDialogs.renaming = route.id },
                                             onDelete = { playlistDialogs.deleting = route.id },
+                                            onReorder = if (songs.size > 1) ({
+                                                settings.update { it.copy(localPlaylistSort = SongSort.Default) }
+                                                reorderingKey = reorderKey
+                                            }) else null,
                                         )
                                     }
                                 },
@@ -413,6 +437,9 @@ fun KtuneApp(
                                 onPlayAll = { shuffle -> withFullSongs { player.playQueue(it, 0, shuffle) } },
                                 contentPadding = listPadding,
                                 sortable = route.item.kind != CollectionKind.Album,
+                                sort = collectionSort,
+                                onSortChange = { collectionSort = it },
+                                reordering = reordering,
                                 onRemoveSong = { song, setVideoId ->
                                     val browseId = route.item.browseId
                                     fullLists.removeIf { it == browseId }
@@ -440,7 +467,7 @@ fun KtuneApp(
                                         playlist = playlist,
                                         currentVideoId = playerState.current?.videoId,
                                         onPlay = ::playSongs,
-                                        sort = appSettings.localPlaylistSort,
+                                        sort = appSettings.localPlaylistSort.forPlaylist(),
                                         onSortChange = { s -> settings.update { it.copy(localPlaylistSort = s) } },
                                         onMove = { from, to -> playlistStore.move(playlist.id, from, to) },
                                         onRemove = { index ->
@@ -448,6 +475,7 @@ fun KtuneApp(
                                             toast(tr("プレイリストから削除しました", "Removed from playlist", "أُزيلت من القائمة", "Forigita el la ludlisto"))
                                         },
                                         contentPadding = listPadding,
+                                        reordering = reordering,
                                     )
                                 }
                             }
@@ -585,7 +613,14 @@ fun KtuneApp(
                     }
                 }
 
-                infoSong?.let { SongInfoDialog(it, onDismiss = { infoSong = null }) }
+                infoSong?.let { song ->
+                    SongInfoDialog(
+                        song,
+                        onDismiss = { infoSong = null },
+                        // 共有フォルダの曲には再生回数がない
+                        loadViewCount = if (SmbSongs.isSmb(song.videoId)) null else youTube::viewCount,
+                    )
+                }
                 availableUpdate?.let { update ->
                     UpdateDialog(
                         update = update,
@@ -700,6 +735,7 @@ private fun CollectionActions(
     withFullSongs: ((List<Song>) -> Unit) -> Unit,
     /** 自分の YouTube Music のプレイリストを削除する。null なら出さない。 */
     onDelete: (() -> Unit)? = null,
+    onReorder: (() -> Unit)? = null,
 ) {
     val songActions = LocalSongActions.current
     IconButton(onClick = onTogglePin) {
@@ -716,7 +752,15 @@ private fun CollectionActions(
         onDownloadAll = if (canDownload) ({ withFullSongs(songActions::download) }) else null,
         onAddToPlaylist = { withFullSongs(songActions::addToPlaylist) },
         onDeletePlaylist = onDelete,
+        onReorder = onReorder,
     )
+}
+
+/** 手で並べ替えられる画面を見分けるキー。並べ替えられない画面は null。 */
+private fun Route.reorderKey(): String? = when (this) {
+    is Route.Collection -> "yt:${item.browseId}"
+    is Route.LocalPlaylist -> "local:$id"
+    else -> null
 }
 
 /** 上部バーに出す画面の題名。 */

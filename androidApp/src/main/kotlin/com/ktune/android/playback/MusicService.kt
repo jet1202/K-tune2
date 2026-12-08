@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -33,6 +34,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.ktune.android.KtuneApplication
 import com.ktune.android.MainActivity
+import com.ktune.android.R
 import com.ktune.android.session.PrefsKeyValueStore
 import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.ResolvedStream
@@ -68,6 +70,10 @@ class MusicService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        // 通知バーの左上に出るアイコンを、K-tune2 のロゴ（白黒の二値画像。元は art/notification）にする
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this).build().apply { setSmallIcon(R.drawable.ic_notification) },
+        )
         val app = application as KtuneApplication
         val youTube = app.youTube
         val channels = ChannelAudioProcessor()

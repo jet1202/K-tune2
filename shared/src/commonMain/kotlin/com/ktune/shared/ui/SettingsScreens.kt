@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Check
@@ -71,6 +73,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.AppInfo
@@ -477,7 +480,8 @@ private fun ColorPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column {
+            // 色が多いので、画面に収まらないときは縦に送れるようにする
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (sameAsAccent != null) {
                     Row(
                         Modifier.fillMaxWidth().clickable { onPick(null) }.padding(vertical = 8.dp),
@@ -500,7 +504,7 @@ private fun ColorPickerDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             ColorDot(c.color(dark), selected = selected == c, size = 44.dp)
-                            Text(c.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            Text(c.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

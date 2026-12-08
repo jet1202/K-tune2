@@ -443,6 +443,15 @@ class YouTubeMusic(
 
     private val videoTypeCache = LruCache<String, String?>(500)
 
+    /** 曲（動画）の再生回数。取得できなければ null。 */
+    suspend fun viewCount(videoId: String): Long? {
+        val fromMusic = runCatchingCancellable {
+            innerTube.player(client, videoId).json().findFirst("videoDetails")?.get("viewCount").str?.toLongOrNull()
+        }.getOrNull()
+        // YouTube Music のクライアントで返ってこないときは、通常の YouTube から取る
+        return fromMusic ?: innerTube.player(YouTubeClient.WEB, videoId).json().findFirst("videoDetails")?.get("viewCount").str?.toLongOrNull()
+    }
+
     /**
      * 動画の種類（MUSIC_VIDEO_TYPE_ATV＝音源、_OMV＝公式MV、_UGC＝ユーザーの動画 など）。
      * 再生URLの取得に使うクライアントによっては返ってこないので、YouTube Music の情報から調べる。

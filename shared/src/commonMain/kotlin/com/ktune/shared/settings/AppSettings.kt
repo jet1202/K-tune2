@@ -40,19 +40,37 @@ enum class ThemeMode(private val labelTr: Tr) {
     val label: String get() = labelTr.text
 }
 
-/** ハイライトやシークバーに使える色。暗い背景用と明るい背景用で少し濃さを変える。 */
+/**
+ * ハイライトやシークバーに使える色。暗い背景用と明るい背景用で少し濃さを変える。
+ * 設定には名前で保存するので、並び（色相の順）は入れ替えてもよいが、名前は変えない。
+ */
 @Serializable
 enum class AccentColor(private val labelTr: Tr, val onDark: Long, val onLight: Long) {
     Pink(Tr("ピンク", "Pink", "وردي", "Rozkolora"), 0xFFFF5C7A, 0xFFD81B4A),
+    Sakura(Tr("サクラ", "Sakura", "ساكورا", "Sakura"), 0xFFFFA4C0, 0xFFC2477A),
+    Magenta(Tr("マゼンタ", "Magenta", "أرجواني", "Magenta"), 0xFFF06AF0, 0xFFAD1AAD),
     Red(Tr("レッド", "Red", "أحمر", "Ruĝa"), 0xFFFF5252, 0xFFD32F2F),
+    Coral(Tr("コーラル", "Coral", "مرجاني", "Korala"), 0xFFFF8A70, 0xFFD84315),
     Orange(Tr("オレンジ", "Orange", "برتقالي", "Oranĝa"), 0xFFFF9E40, 0xFFE65100),
-    Yellow(Tr("イエロー", "Yellow", "أصفر", "Flava"), 0xFFFFD54F, 0xFFB28704),
+    Amber(Tr("アンバー", "Amber", "كهرماني", "Sukcena"), 0xFFFFC046, 0xFFC77800),
+    Yellow(Tr("イエロー", "Yellow", "أصفر", "Flava"), 0xFFFFE66D, 0xFF9E7C00),
+    // ロゴの円の色
+    Lime(Tr("ライム", "Lime", "ليموني", "Flavverda"), 0xFFC6F432, 0xFF6B8E00),
     Green(Tr("グリーン", "Green", "أخضر", "Verda"), 0xFF66D17A, 0xFF2E7D32),
+    Mint(Tr("ミント", "Mint", "نعناعي", "Mentverda"), 0xFF7EF0C0, 0xFF00875A),
     Teal(Tr("ティール", "Teal", "أزرق مخضر", "Bluverda"), 0xFF4DD0C4, 0xFF00796B),
+    Cyan(Tr("シアン", "Cyan", "سيان", "Cejana"), 0xFF4DD8F0, 0xFF00838F),
+    Sky(Tr("スカイ", "Sky blue", "سماوي", "Ĉielblua"), 0xFF8AD4FF, 0xFF0277BD),
     Blue(Tr("ブルー", "Blue", "أزرق", "Blua"), 0xFF64B5F6, 0xFF1565C0),
     Indigo(Tr("インディゴ", "Indigo", "نيلي", "Indigo"), 0xFF8C9EFF, 0xFF3949AB),
+    Violet(Tr("バイオレット", "Violet", "بنفسجي مزرق", "Viola"), 0xFFA78BFA, 0xFF5E35B1),
     Purple(Tr("パープル", "Purple", "بنفسجي", "Purpura"), 0xFFC792EA, 0xFF7B1FA2),
+    Lavender(Tr("ラベンダー", "Lavender", "خزامي", "Lavenda"), 0xFFD4B8FF, 0xFF8E6CC4),
+    Brown(Tr("ブラウン", "Brown", "بني", "Bruna"), 0xFFD7A77F, 0xFF795548),
+    Sand(Tr("サンド", "Sand", "رملي", "Sabla"), 0xFFE6CFA0, 0xFF8D6E3F),
     Gray(Tr("グレー", "Gray", "رمادي", "Griza"), 0xFFBDBDBD, 0xFF616161),
+    // ダークでは白、ライトでは黒
+    Mono(Tr("モノクロ", "Mono", "أحادي اللون", "Unukolora"), 0xFFF2F2F2, 0xFF212121),
     ;
 
     val label: String get() = labelTr.text
@@ -73,7 +91,7 @@ data class Settings(
     /** ライブラリの「ダウンロード」の曲の並べ方。 */
     val downloadSort: SongSort = SongSort.AddedReverse,
     /** アプリ内のプレイリストの曲の並べ方。 */
-    val localPlaylistSort: SongSort = SongSort.Added,
+    val localPlaylistSort: SongSort = SongSort.Default,
     /** 曲ごとの音量の差をなくす（ラウドネスノーマライズ）。 */
     val normalizeVolume: Boolean = true,
     /** 1曲の中の音量の変化を小さくする（小さい所を持ち上げ、大きい所を抑える）。 */

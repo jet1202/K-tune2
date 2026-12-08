@@ -23,6 +23,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderColors
@@ -47,10 +48,16 @@ import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.SongSort
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 
-/** 曲一覧の上の「再生」「シャッフル」ボタン。 */
+/** 曲一覧の上の「再生」「シャッフル」ボタン。[trailing] はその右に並べる（並べ替えのボタンなど）。 */
 @Composable
-fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+fun PlayShuffleButtons(
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Button(onClick = onPlay, enabled = enabled) {
             Icon(Icons.Default.PlayArrow, contentDescription = null)
             Spacer(Modifier.size(4.dp))
@@ -61,18 +68,24 @@ fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modi
             Spacer(Modifier.size(4.dp))
             Text(tr("シャッフル", "Shuffle", "ترتيب عشوائي", "Miksi"))
         }
+        trailing?.invoke()
     }
 }
 
-/** 曲一覧の並べ方を選ぶボタン。今の並べ方を表示し、押すと選択肢を出す。 */
+/**
+ * 曲一覧の並べ方を選ぶアイコンのボタン。押すと [options] を出す。
+ * 最初の選択肢（元の並び）以外を選んでいるときは、アイコンを色付きにして知らせる。
+ */
 @Composable
-fun SongSortButton(sort: SongSort, onChange: (SongSort) -> Unit, modifier: Modifier = Modifier) {
+fun SongSortButton(sort: SongSort, options: List<SongSort>, onChange: (SongSort) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        TextButton(onClick = { open = true }) {
-            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.size(6.dp))
-            Text(sort.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        IconButton(onClick = { open = true }) {
+            Icon(
+                Icons.AutoMirrored.Filled.Sort,
+                contentDescription = tr("並べ替え：${sort.label}", "Sort: ${sort.label}", "الترتيب: ${sort.label}", "Ordigo: ${sort.label}"),
+                tint = if (sort != options.first()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(
@@ -81,7 +94,7 @@ fun SongSortButton(sort: SongSort, onChange: (SongSort) -> Unit, modifier: Modif
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             )
-            SongSort.entries.forEach { option ->
+            options.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(option.label) },
                     onClick = { open = false; onChange(option) },
