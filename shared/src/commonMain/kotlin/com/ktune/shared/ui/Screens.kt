@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +53,7 @@ import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.HomeSection
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.Song
+import com.ktune.shared.model.SongSort
 import com.ktune.shared.network.SmbServer
 import com.ktune.shared.storage.LocalPlaylist
 import com.ktune.shared.util.runCatchingCancellable
@@ -142,6 +144,8 @@ fun LibraryScreen(
     currentVideoId: String? = null,
     onPlayDownloads: (songs: List<Song>, startIndex: Int, shuffle: Boolean) -> Unit = { _, _, _ -> },
     onRetryDownload: (Song) -> Unit = {},
+    downloadSort: SongSort = SongSort.AddedReverse,
+    onDownloadSortChange: (SongSort) -> Unit = {},
     localPlaylists: List<LocalPlaylist> = emptyList(),
     onOpenLocalPlaylist: (LocalPlaylist) -> Unit = {},
     onCreatePlaylist: () -> Unit = {},
@@ -166,7 +170,7 @@ fun LibraryScreen(
             0 -> YouTubeLibrary(isLoggedIn, pins, load, onRetry, onLogin, onOpen, contentPadding)
             else -> LocalLibrary(
                 localPlaylists, onOpenLocalPlaylist, onCreatePlaylist,
-                downloads, currentVideoId, onPlayDownloads, onRetryDownload, contentPadding,
+                downloads, currentVideoId, onPlayDownloads, onRetryDownload, downloadSort, onDownloadSortChange, contentPadding,
                 smbServers, onOpenSmb, onEditSmb, onAddSmb,
             )
         }
@@ -239,15 +243,19 @@ private fun LocalLibrary(
     currentVideoId: String?,
     onPlay: (songs: List<Song>, startIndex: Int, shuffle: Boolean) -> Unit,
     onRetry: (Song) -> Unit,
+    sort: SongSort,
+    onSortChange: (SongSort) -> Unit,
     contentPadding: PaddingValues,
     smbServers: List<SmbServer>?,
     onOpenSmb: (SmbServer) -> Unit,
     onEditSmb: (SmbServer) -> Unit,
     onAddSmb: () -> Unit,
 ) {
-    val done = entries.orEmpty().filter { it.status == DownloadStatus.Completed }
     val pending = entries.orEmpty().filter { it.status != DownloadStatus.Completed }
-    val songs = done.map { it.song }
+    // entries は新しいものが先。追加した順（古いものが先）にしてから並べ替える
+    val songs = remember(entries, sort) {
+        sort.apply(entries.orEmpty().filter { it.status == DownloadStatus.Completed }.map { it.song }.reversed())
+    }
     LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
         item { SectionTitle(tr("プレイリスト", "Playlists", "القوائم", "Ludlistoj")) }
         item {
@@ -284,6 +292,7 @@ private fun LocalLibrary(
                 )
                 Spacer(Modifier.height(8.dp))
                 PlayShuffleButtons(onPlay = { onPlay(songs, 0, false) }, onShuffle = { onPlay(songs, 0, true) }, enabled = songs.isNotEmpty())
+                if (songs.size > 1) SongSortButton(sort, onSortChange, Modifier.offset(x = (-12).dp))
             }
         }
         if (pending.isNotEmpty()) {
@@ -297,8 +306,8 @@ private fun LocalLibrary(
             }
             items(pending, key = { "p-${it.song.videoId}" }) { entry -> PendingDownloadRow(entry, onRetry) }
         }
-        itemsIndexed(done, key = { _, e -> "d-${e.song.videoId}" }) { index, entry ->
-            SongRow(entry.song, onClick = { onPlay(songs, index, false) }, isCurrent = entry.song.videoId == currentVideoId)
+        itemsIndexed(songs, key = { _, s -> "d-${s.videoId}" }) { index, song ->
+            SongRow(song, onClick = { onPlay(songs, index, false) }, isCurrent = song.videoId == currentVideoId)
         }
     }
 }
@@ -372,6 +381,8 @@ fun CollectionScreen(
     onPlaySongs: (songs: List<Song>, startIndex: Int) -> Unit,
     onPlayAll: (shuffle: Boolean) -> Unit,
     contentPadding: PaddingValues,
+    /** 曲の並べ替えを出すか（アルバムは曲順に意味があるので出さない）。 */
+    sortable: Boolean = true,
 ) {
     when (load) {
         Load.Loading -> Loading()
@@ -381,6 +392,8 @@ fun CollectionScreen(
             var songs by remember(page) { mutableStateOf(page.songs) }
             var continuation by remember(page) { mutableStateOf(page.continuation) }
             var loadingMore by remember(page) { mutableStateOf(false) }
+            var sort by rememberSaveable { mutableStateOf(SongSort.Added) }
+            val shown = remember(songs, sort) { sort.apply(songs) }
             val listState = rememberLazyListState()
             val nearEnd by remember {
                 derivedStateOf {
@@ -388,9 +401,10 @@ fun CollectionScreen(
                     last >= listState.layoutInfo.totalItemsCount - 5
                 }
             }
-            LaunchedEffect(nearEnd, continuation) {
+            // 並べ替えるときは、全部の曲がそろっていないと正しく並ばないので、続きを最後まで読み込む
+            LaunchedEffect(nearEnd, continuation, sort) {
                 val token = continuation
-                if (nearEnd && token != null && !loadingMore) {
+                if ((nearEnd || sort != SongSort.Added) && token != null && !loadingMore) {
                     loadingMore = true
                     runCatchingCancellable { loadMore(token) }
                         .onSuccess { (more, next) ->
@@ -420,7 +434,13 @@ fun CollectionScreen(
                             )
                         }
                         Spacer(Modifier.height(12.dp))
-                        PlayShuffleButtons(onPlay = { onPlayAll(false) }, onShuffle = { onPlayAll(true) }, enabled = songs.isNotEmpty())
+                        PlayShuffleButtons(
+                            onPlay = { if (sort == SongSort.Added) onPlayAll(false) else onPlaySongs(shown, 0) },
+                            onShuffle = { onPlayAll(true) },
+                            enabled = songs.isNotEmpty(),
+                        )
+                        if (sortable && songs.size > 1) SongSortButton(sort, { sort = it })
+                        ListDownloadProgress(songs, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                     }
                 }
                 if (songs.isEmpty()) {
@@ -433,8 +453,8 @@ fun CollectionScreen(
                         )
                     }
                 }
-                itemsIndexed(songs, key = { i, s -> "$i-${s.videoId}" }) { index, song ->
-                    SongRow(song, onClick = { onPlaySongs(songs, index) }, isCurrent = song.videoId == currentVideoId)
+                itemsIndexed(shown, key = { i, s -> "$i-${s.videoId}" }) { index, song ->
+                    SongRow(song, onClick = { onPlaySongs(shown, index) }, isCurrent = song.videoId == currentVideoId)
                 }
                 if (loadingMore) item { Loading(Modifier.height(64.dp)) }
             }

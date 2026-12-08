@@ -3,6 +3,7 @@ package com.ktune.android.playback
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.Handler
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -23,13 +24,17 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.ktune.android.KtuneApplication
 import com.ktune.android.MainActivity
 import com.ktune.android.session.PrefsKeyValueStore
+import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.network.SmbSongs
 import com.ktune.shared.player.EndAction
@@ -179,8 +184,15 @@ class MusicService : MediaSessionService() {
 
         session = MediaSession.Builder(this, player)
             .setSessionActivity(openApp)
-            .setCallback(Callback)
+            .setCallback(SessionCallback(app.settings))
+            // 通知・ロック画面に「1曲リピート」のボタンを出す
+            .setMediaButtonPreferences(listOf(repeatOneButton(player.repeatMode == Player.REPEAT_MODE_ONE)))
             .build()
+        player.addListener(object : Player.Listener {
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                session?.setMediaButtonPreferences(listOf(repeatOneButton(repeatMode == Player.REPEAT_MODE_ONE)))
+            }
+        })
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -203,8 +215,39 @@ class MusicService : MediaSessionService() {
         super.onDestroy()
     }
 
-    /** コントローラーから届いたMediaItemはURIが取り除かれているので、曲IDから付け直す。 */
-    private object Callback : MediaSession.Callback {
+    private class SessionCallback(private val settings: AppSettings) : MediaSession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            // 通知の「1曲リピート」ボタンの命令を受け付ける（ほかは標準のまま）
+            val commands = if (session.isMediaNotificationController(controller) || controller.isTrusted) {
+                MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+            } else {
+                MediaSession.ConnectionResult.DEFAULT_UNTRUSTED_SESSION_COMMANDS
+            }
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands.buildUpon().add(TOGGLE_REPEAT_ONE).build())
+                .build()
+        }
+
+        /** 通知の「1曲リピート」ボタン。オフに戻すときは、設定の「キューの最後まで再生したら」に合わせる。 */
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != TOGGLE_REPEAT_ONE.customAction) {
+                return super.onCustomCommand(session, controller, customCommand, args)
+            }
+            val player = session.player
+            player.repeatMode = when {
+                player.repeatMode != Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ONE
+                settings.state.value.endAction == EndAction.RepeatQueue -> Player.REPEAT_MODE_ALL
+                else -> Player.REPEAT_MODE_OFF
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
+        /** コントローラーから届いたMediaItemはURIが取り除かれているので、曲IDから付け直す。 */
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -213,6 +256,19 @@ class MusicService : MediaSessionService() {
             Futures.immediateFuture(mediaItems.map { it.withPlaybackUri() }.toMutableList())
     }
 }
+
+private val TOGGLE_REPEAT_ONE = SessionCommand("com.ktune.android.TOGGLE_REPEAT_ONE", Bundle.EMPTY)
+
+/** 通知の「1曲リピート」ボタン。今の状態をアイコンで示す（押すと切り替わる）。 */
+@UnstableApi
+private fun repeatOneButton(on: Boolean): CommandButton =
+    CommandButton.Builder(if (on) CommandButton.ICON_REPEAT_ONE else CommandButton.ICON_REPEAT_OFF)
+        .setDisplayName(
+            if (on) tr("1曲リピートを解除", "Turn off repeat one", "إيقاف تكرار الأغنية", "Malŝalti ripeton de unu")
+            else tr("1曲リピート", "Repeat one", "تكرار الأغنية", "Ripeti unu"),
+        )
+        .setSessionCommand(TOGGLE_REPEAT_ONE)
+        .build()
 
 /**
  * 「音量を一定にする」で今かけている量を、詳細の画面に出す。

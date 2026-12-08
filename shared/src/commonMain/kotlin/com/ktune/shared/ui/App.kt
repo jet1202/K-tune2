@@ -403,6 +403,7 @@ fun KtuneApp(
                                 },
                                 onPlayAll = { shuffle -> withFullSongs { player.playQueue(it, 0, shuffle) } },
                                 contentPadding = listPadding,
+                                sortable = route.item.kind != CollectionKind.Album,
                             )
                             is Route.LocalPlaylist -> {
                                 val playlist = localPlaylists.firstOrNull { it.id == route.id }
@@ -413,6 +414,8 @@ fun KtuneApp(
                                         playlist = playlist,
                                         currentVideoId = playerState.current?.videoId,
                                         onPlay = ::playSongs,
+                                        sort = appSettings.localPlaylistSort,
+                                        onSortChange = { s -> settings.update { it.copy(localPlaylistSort = s) } },
                                         onMove = { from, to -> playlistStore.move(playlist.id, from, to) },
                                         onRemove = { index ->
                                             playlistStore.removeAt(playlist.id, index)
@@ -516,6 +519,8 @@ fun KtuneApp(
                                     currentVideoId = playerState.current?.videoId,
                                     onPlayDownloads = ::playSongs,
                                     onRetryDownload = { songActions.download(listOf(it)) },
+                                    downloadSort = appSettings.downloadSort,
+                                    onDownloadSortChange = { s -> settings.update { it.copy(downloadSort = s) } },
                                     localPlaylists = localPlaylists,
                                     onOpenLocalPlaylist = { stack += Route.LocalPlaylist(it.id) },
                                     onCreatePlaylist = { playlistDialogs.creating = true },

@@ -20,7 +20,9 @@ fun thumbnailUrl(url: String?, sizePx: Int): String? {
                 else -> "$url=w$px-h$px-l90-rj"
             }
         // 例: https://i.ytimg.com/vi/<id>/sddefault.jpg
-        "ytimg.com" in url -> {
+        // それ以外（自分で設定したプレイリストの画像 /pl_c/... など）は、クエリの署名がないと
+        // 読み込めないので、そのまま使う
+        "ytimg.com" in url && ytimgQuality.containsMatchIn(url) -> {
             val quality = when {
                 px <= 120 -> "default"
                 px <= 320 -> "mqdefault"

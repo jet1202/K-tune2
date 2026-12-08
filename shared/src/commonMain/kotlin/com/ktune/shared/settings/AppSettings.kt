@@ -4,6 +4,7 @@ import com.ktune.shared.i18n.AppLanguage
 import com.ktune.shared.i18n.I18n
 import com.ktune.shared.i18n.Tr
 import com.ktune.shared.i18n.tr
+import com.ktune.shared.model.SongSort
 import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.VolumeLeveler
 import com.ktune.shared.storage.KeyValueStore
@@ -69,6 +70,10 @@ data class Settings(
      * true のあいだは、高音質の設定でも「自動」と同じ音源を使う。再生サービスが見つけたときに true にする。
      */
     val highQualityUnsupported: Boolean = false,
+    /** ライブラリの「ダウンロード」の曲の並べ方。 */
+    val downloadSort: SongSort = SongSort.AddedReverse,
+    /** アプリ内のプレイリストの曲の並べ方。 */
+    val localPlaylistSort: SongSort = SongSort.Added,
     /** 曲ごとの音量の差をなくす（ラウドネスノーマライズ）。 */
     val normalizeVolume: Boolean = true,
     /** 1曲の中の音量の変化を小さくする（小さい所を持ち上げ、大きい所を抑える）。 */

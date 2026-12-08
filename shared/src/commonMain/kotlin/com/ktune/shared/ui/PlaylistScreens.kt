@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.Song
+import com.ktune.shared.model.SongSort
 import com.ktune.shared.storage.LocalPlaylist
 import com.ktune.shared.storage.LocalPlaylistStore
 import sh.calvin.reorderable.ReorderableItem
@@ -189,6 +190,8 @@ fun LocalPlaylistScreen(
     playlist: LocalPlaylist,
     currentVideoId: String?,
     onPlay: (songs: List<Song>, startIndex: Int, shuffle: Boolean) -> Unit,
+    sort: SongSort,
+    onSortChange: (SongSort) -> Unit,
     onMove: (from: Int, to: Int) -> Unit,
     onRemove: (index: Int) -> Unit,
     contentPadding: PaddingValues,
@@ -197,6 +200,9 @@ fun LocalPlaylistScreen(
     var songs by remember { mutableStateOf(playlist.songs) }
     var dragFrom by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(playlist.songs) { if (dragFrom == null) songs = playlist.songs }
+    // 手で並べ替えられるのは、追加した順で表示しているときだけ
+    val reorderable = sort == SongSort.Added
+    val shown = if (reorderable) songs else remember(playlist.songs, sort) { sort.apply(playlist.songs) }
     val listState = rememberLazyListState()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         // 先頭の1行（見出し）の分だけずれる
@@ -215,7 +221,9 @@ fun LocalPlaylistScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
-                PlayShuffleButtons(onPlay = { onPlay(songs, 0, false) }, onShuffle = { onPlay(songs, 0, true) }, enabled = songs.isNotEmpty())
+                PlayShuffleButtons(onPlay = { onPlay(shown, 0, false) }, onShuffle = { onPlay(shown, 0, true) }, enabled = shown.isNotEmpty())
+                if (shown.size > 1) SongSortButton(sort, onSortChange)
+                ListDownloadProgress(shown, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
             }
         }
         if (songs.isEmpty()) {
@@ -228,26 +236,32 @@ fun LocalPlaylistScreen(
                 )
             }
         }
-        itemsIndexed(songs, key = { _, s -> s.videoId }) { index, song ->
+        itemsIndexed(shown, key = { _, s -> s.videoId }) { index, song ->
             ReorderableItem(reorderState, key = song.videoId) { isDragging ->
                 Surface(color = if (isDragging) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface) {
                     SongRow(
                         song,
-                        onClick = { onPlay(songs, index, false) },
+                        onClick = { onPlay(shown, index, false) },
                         isCurrent = song.videoId == currentVideoId,
-                        onRemoveFromPlaylist = { onRemove(index) },
-                        leading = {
-                            DragHandle(
-                                onDragStarted = { dragFrom = index },
-                                onDragStopped = {
-                                    val from = dragFrom
-                                    val to = songs.indexOfFirst { it.videoId == song.videoId }
-                                    dragFrom = null
-                                    if (from != null && to >= 0 && from != to) onMove(from, to)
-                                },
-                                modifier = Modifier.padding(end = 8.dp),
-                            )
+                        // 並べ替えて表示しているときは、保存されている順番での位置で消す
+                        onRemoveFromPlaylist = {
+                            val stored = playlist.songs.indexOfFirst { it.videoId == song.videoId }
+                            if (stored >= 0) onRemove(stored)
                         },
+                        leading = if (reorderable) {
+                            {
+                                DragHandle(
+                                    onDragStarted = { dragFrom = index },
+                                    onDragStopped = {
+                                        val from = dragFrom
+                                        val to = songs.indexOfFirst { it.videoId == song.videoId }
+                                        dragFrom = null
+                                        if (from != null && to >= 0 && from != to) onMove(from, to)
+                                    },
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
+                            }
+                        } else null,
                     )
                 }
             }

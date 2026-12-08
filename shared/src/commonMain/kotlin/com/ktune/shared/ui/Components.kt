@@ -19,10 +19,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Downloading
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.ktune.shared.download.DownloadEntry
 import com.ktune.shared.download.DownloadStatus
 import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.AccountInfo
@@ -99,14 +103,7 @@ fun SongRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (LocalDownloadStates.current?.get(song.videoId)?.status == DownloadStatus.Completed) {
-                    Icon(
-                        Icons.Default.DownloadDone,
-                        contentDescription = tr("ダウンロード済み", "Downloaded", "منزّلة", "Elŝutita"),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp).padding(end = 2.dp),
-                    )
-                }
+                LocalDownloadStates.current?.get(song.videoId)?.let { DownloadBadge(it) }
                 Text(
                     listOfNotNull(song.artists.ifBlank { null }, song.album).joinToString(" • "),
                     style = MaterialTheme.typography.bodyMedium,
@@ -121,6 +118,78 @@ fun SongRow(
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (showMenu) SongMenuButton(song, onRemoveFromPlaylist) else Spacer(Modifier.width(12.dp))
+    }
+}
+
+/** 曲の行の、アーティスト名の前に出すダウンロードの状態（済み・進み具合・待ち・失敗）。 */
+@Composable
+private fun DownloadBadge(entry: DownloadEntry) {
+    val small = Modifier.size(16.dp).padding(end = 2.dp)
+    when (entry.status) {
+        DownloadStatus.Completed -> Icon(
+            Icons.Default.DownloadDone,
+            contentDescription = tr("ダウンロード済み", "Downloaded", "منزّلة", "Elŝutita"),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = small,
+        )
+        DownloadStatus.Downloading -> {
+            val progress = entry.progress
+            if (progress != null) {
+                CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
+            } else {
+                CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
+            }
+            Text(
+                progress?.let { " ${(it * 100).toInt()}% · " } ?: " ",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+            )
+        }
+        DownloadStatus.Queued, DownloadStatus.WaitingForNetwork -> {
+            Icon(
+                Icons.Default.Downloading,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = small,
+            )
+            Text(
+                if (entry.status == DownloadStatus.Queued) tr("待機中 · ", "Waiting · ", "في الانتظار · ", "Atendas · ")
+                else tr("Wi-Fi 待ち · ", "Waiting for Wi-Fi · ", "بانتظار Wi-Fi · ", "Atendas Wi-Fi · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        DownloadStatus.Failed -> Icon(
+            Icons.Default.ErrorOutline,
+            contentDescription = tr("ダウンロードに失敗しました", "Download failed", "فشل التنزيل", "Elŝuto malsukcesis"),
+            tint = MaterialTheme.colorScheme.error,
+            modifier = small,
+        )
+    }
+}
+
+/**
+ * 一覧（プレイリスト・アルバム）の曲のダウンロードの進み具合。ダウンロード中の曲がなければ何も出さない。
+ */
+@Composable
+fun ListDownloadProgress(songs: List<Song>, modifier: Modifier = Modifier) {
+    val states = LocalDownloadStates.current ?: return
+    val entries = songs.mapNotNull { states[it.videoId] }
+    val active = entries.filter { it.status == DownloadStatus.Queued || it.status == DownloadStatus.WaitingForNetwork || it.status == DownloadStatus.Downloading }
+    if (active.isEmpty()) return
+    val done = entries.count { it.status == DownloadStatus.Completed }
+    val total = done + active.size
+    val progress = (done + active.sumOf { (it.progress ?: 0f).toDouble() }.toFloat()) / total
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            tr("ダウンロード中（$done / $total 曲）", "Downloading ($done / $total songs)", "جارٍ التنزيل ($done / $total)", "Elŝutante ($done / $total kantoj)"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.size(4.dp))
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
     }
 }
 
