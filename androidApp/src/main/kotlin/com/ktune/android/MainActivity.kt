@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
                     player = player,
                     pinStore = app.pinStore,
                     sharedPlaylistStore = app.sharedPlaylistStore,
+                    searchHistoryStore = app.searchHistoryStore,
                     playlistStore = app.playlistStore,
                     settings = app.settings,
                     platform = platform,

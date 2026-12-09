@@ -560,8 +560,6 @@ class YouTubeMusic(
         /** 検索の絞り込み（曲だけ・動画だけ）。 */
         const val SEARCH_SONGS = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
         const val SEARCH_VIDEOS = "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D"
-        /** ミックスリストから取り込む曲の上限。 */
-        const val MAX_MIX_SONGS = 100
     }
 
     fun close() {

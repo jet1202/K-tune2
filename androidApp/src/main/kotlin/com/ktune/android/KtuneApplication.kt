@@ -16,6 +16,7 @@ import com.ktune.shared.settings.appLanguage
 import com.ktune.shared.settings.lyricsSourceOrder
 import com.ktune.shared.storage.LocalPlaylistStore
 import com.ktune.shared.storage.PinStore
+import com.ktune.shared.storage.SearchHistoryStore
 import com.ktune.shared.storage.SharedPlaylistStore
 import com.ktune.shared.youtube.YouTubeMusic
 import com.ktune.shared.youtube.streamSources
@@ -38,6 +39,7 @@ class KtuneApplication : Application() {
         private set
     lateinit var pinStore: PinStore
     lateinit var sharedPlaylistStore: SharedPlaylistStore
+    lateinit var searchHistoryStore: SearchHistoryStore
         private set
     lateinit var playlistStore: LocalPlaylistStore
         private set
@@ -63,6 +65,7 @@ class KtuneApplication : Application() {
         settings = AppSettings(store)
         pinStore = PinStore(store)
         sharedPlaylistStore = SharedPlaylistStore(store)
+        searchHistoryStore = SearchHistoryStore(store)
         playlistStore = LocalPlaylistStore(store)
         // applySession の中で再生の準備（prewarm）も裏で始まる
         youTube = YouTubeMusic(playerConfigRepository = PrefsPlayerConfigRepository(this))

@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
@@ -109,6 +111,10 @@ fun CollectionMenuButton(
     onReorder: (() -> Unit)? = null,
     /** ライブラリの「共有」から外す。 */
     onRemoveShared: (() -> Unit)? = null,
+    /** ミックスリストの今の曲を、アプリ内のプレイリスト（ローカル）に保存する。 */
+    onSaveMix: (() -> Unit)? = null,
+    /** 他の人のプレイリストを、ライブラリの「共有」に追加する。 */
+    onAddShared: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
@@ -118,6 +124,8 @@ fun CollectionMenuButton(
         MenuItem(tr("次に再生", "Play next", "تشغيل التالي", "Ludi poste"), Icons.AutoMirrored.Filled.PlaylistPlay) { open = false; onPlayNext() }
         MenuItem(tr("再生キューに追加", "Add to queue", "إضافة إلى قائمة التشغيل", "Aldoni al la vico"), Icons.AutoMirrored.Filled.PlaylistAdd) { open = false; onAddToQueue() }
         MenuItem(tr("再生キューに追加（シャッフル）", "Add to queue (shuffled)", "إضافة إلى قائمة التشغيل (عشوائيًا)", "Aldoni al la vico (miksite)"), Icons.Default.Shuffle) { open = false; onAddToQueueShuffled() }
+        onSaveMix?.let { save -> MenuItem(tr("ローカルに取り込む", "Save to Local", "حفظ في المحلي", "Konservi en Lokaj"), Icons.Default.SaveAlt) { open = false; save() } }
+        onAddShared?.let { add -> MenuItem(tr("「共有」に追加", "Add to Shared", "إضافة إلى «المشتركة»", "Aldoni al Komunaj"), Icons.Default.AddLink) { open = false; add() } }
         onAddToPlaylist?.let { add -> MenuItem(tr("プレイリストに追加", "Add to playlist", "إضافة إلى قائمة", "Aldoni al ludlisto"), Icons.Default.LibraryAdd) { open = false; add() } }
         onDownloadAll?.let { download -> MenuItem(tr("すべてダウンロード", "Download all", "تنزيل الكل", "Elŝuti ĉiujn"), Icons.Default.Download) { open = false; download() } }
         onReorder?.let { reorder -> MenuItem(reorderLabel(), Icons.Default.SwapVert) { open = false; reorder() } }

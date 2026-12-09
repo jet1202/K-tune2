@@ -12,6 +12,9 @@ data class PlaylistRef(val playlistId: String, val videoId: String? = null) {
     val isMix: Boolean get() = playlistId.startsWith("RD") && !playlistId.startsWith("RDCLAK")
 }
 
+/** ミックスリストから取り込む曲の上限（ミックスリストは続きが尽きないことがある）。 */
+const val MAX_MIX_SONGS = 100
+
 object PlaylistUrl {
     private val idPattern = Regex("^[A-Za-z0-9_-]{10,}$")
     private val hosts = setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be")

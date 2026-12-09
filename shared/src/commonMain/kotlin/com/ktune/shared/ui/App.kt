@@ -81,11 +81,14 @@ import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.storage.LocalPlaylistStore
 import com.ktune.shared.storage.PinStore
+import com.ktune.shared.storage.SearchHistoryStore
 import com.ktune.shared.storage.SharedPlaylistStore
 import com.ktune.shared.update.AppUpdate
 import com.ktune.shared.update.UpdateChecker
 import com.ktune.shared.util.LruCache
 import com.ktune.shared.util.runCatchingCancellable
+import com.ktune.shared.youtube.MAX_MIX_SONGS
+import com.ktune.shared.youtube.PlaylistRef
 import com.ktune.shared.youtube.YouTubeMusic
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -148,6 +151,7 @@ fun KtuneApp(
     player: PlayerController,
     pinStore: PinStore,
     sharedPlaylistStore: SharedPlaylistStore,
+    searchHistoryStore: SearchHistoryStore,
     settings: AppSettings,
     playlistStore: LocalPlaylistStore,
     accountStore: AccountStore,
@@ -170,6 +174,9 @@ fun KtuneApp(
         var importingPlaylist by remember { mutableStateOf(false) }
         // ライブラリで選んでいるタブ（プレイリストを開いて戻っても同じタブにする）
         val libraryTabs = remember { LibraryTabs() }
+        // 検索の言葉・結果（開いて戻っても消えないようにする）と、検索の履歴
+        val searchState = remember { SearchState() }
+        val searchHistory by searchHistoryStore.queries.collectAsState()
         // 「共有」のプレイリストの名前・画像を読み込み直している（引っ張って更新）
         var sharedRefreshing by remember { mutableStateOf(false) }
         var deletingYouTubePlaylist by remember { mutableStateOf<MusicItem.CollectionItem?>(null) }
@@ -409,6 +416,13 @@ fun KtuneApp(
                                     } else if (route is Route.Collection && route.item.kind != CollectionKind.Artist) {
                                         val pinned = pins.any { it.browseId == route.item.browseId }
                                         val editable = (page as? Load.Ready)?.value?.editable == true
+                                        val browseId = route.item.browseId
+                                        // ミックスリスト（曲から自動で作られるリスト）。今の曲をローカルに取り込める
+                                        val isMix = browseId.startsWith("VL") && PlaylistRef(browseId.removePrefix("VL")).isMix
+                                        // 他の人のプレイリスト。「共有」に追加できる（自分のもの・追加済み・アルバムなどは除く）
+                                        val canAddShared = !isMix && route.item.kind == CollectionKind.Playlist && browseId.startsWith("VL") &&
+                                            browseId != "VLLM" && !editable && sharedPlaylists.none { it.browseId == browseId } &&
+                                            (library as? Load.Ready)?.value.orEmpty().none { it.browseId == browseId }
                                         CollectionActions(
                                             pinned = pinned,
                                             onTogglePin = {
@@ -424,6 +438,35 @@ fun KtuneApp(
                                             canDownload = platform.downloads != null,
                                             withFullSongs = ::withFullSongs,
                                             onDelete = if (editable) ({ deletingYouTubePlaylist = route.item }) else null,
+                                            onSaveMix = if (isMix) ({
+                                                val p = (page as? Load.Ready)?.value
+                                                if (p == null) {
+                                                    toast(tr("読み込み中です", "Still loading", "لا يزال التحميل جاريًا", "Ankoraŭ ŝargante"))
+                                                } else {
+                                                    scope.launch {
+                                                        // 画面に出ている曲を先に、足りなければ続きを読んで、最大 MAX_MIX_SONGS 曲を保存する
+                                                        val more = if (p.songs.size < MAX_MIX_SONGS) {
+                                                            runCatchingCancellable { youTube.collectionRest(p.continuation, maxPages = 3) }.getOrDefault(emptyList())
+                                                        } else emptyList()
+                                                        val songs = (p.songs + more).distinctBy { it.videoId }.take(MAX_MIX_SONGS)
+                                                        val name = p.title.ifBlank { route.item.title }
+                                                        val id = playlistStore.create(name, songs)
+                                                        toast(tr("「$name」をローカルに保存しました（${songs.size}曲）", "Saved \"$name\" to Local (${songs.size} songs)", "حُفظت «$name» في المحلي (الأغاني: ${songs.size})", "Konservis „$name“ en Lokaj (${songs.size} kantojn)"))
+                                                        stack += Route.LocalPlaylist(id)
+                                                    }
+                                                }
+                                            }) else null,
+                                            onAddShared = if (canAddShared) ({
+                                                val p = (page as? Load.Ready)?.value
+                                                sharedPlaylistStore.add(
+                                                    route.item.copy(
+                                                        title = p?.title?.ifBlank { null } ?: route.item.title,
+                                                        subtitle = p?.subtitle?.ifBlank { null } ?: route.item.subtitle,
+                                                        thumbnailUrl = p?.thumbnailUrl ?: route.item.thumbnailUrl,
+                                                    ),
+                                                )
+                                                toast(tr("「共有」に追加しました", "Added to Shared", "أُضيفت إلى «المشتركة»", "Aldonita al Komunaj"))
+                                            }) else null,
                                             onRemoveShared = if (sharedPlaylists.any { it.browseId == route.item.browseId }) ({
                                                 sharedPlaylistStore.remove(route.item.browseId)
                                                 toast(tr("「共有」から外しました", "Removed from Shared", "أُزيلت من «المشتركة»", "Forigita el Komunaj"))
@@ -609,6 +652,11 @@ fun KtuneApp(
                                     onPlaySong = { item, sectionSongs -> openItem(item, sectionSongs) },
                                     onOpen = { openItem(it) },
                                     contentPadding = listPadding,
+                                    state = searchState,
+                                    history = searchHistory,
+                                    onAddHistory = searchHistoryStore::add,
+                                    onRemoveHistory = searchHistoryStore::remove,
+                                    onClearHistory = searchHistoryStore::clear,
                                 )
                                 Tab.Library -> LibraryScreen(
                                     isLoggedIn = session != null,
@@ -839,6 +887,8 @@ private fun CollectionActions(
     onReorder: (() -> Unit)? = null,
     /** ライブラリの「共有」から外す。null なら出さない。 */
     onRemoveShared: (() -> Unit)? = null,
+    onSaveMix: (() -> Unit)? = null,
+    onAddShared: (() -> Unit)? = null,
 ) {
     val songActions = LocalSongActions.current
     IconButton(onClick = onTogglePin) {
@@ -857,6 +907,8 @@ private fun CollectionActions(
         onDeletePlaylist = onDelete,
         onReorder = onReorder,
         onRemoveShared = onRemoveShared,
+        onSaveMix = onSaveMix,
+        onAddShared = onAddShared,
     )
 }
 
