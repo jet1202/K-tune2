@@ -20,8 +20,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -30,6 +33,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -87,6 +91,39 @@ fun <T> rememberLoad(
     return state to { attempt++ }
 }
 
+/** 読み込み直しても、読み込み済みの中身を出したままにする読み込み（引っ張って更新する画面用）。 */
+class RefreshableLoad<T>(
+    val load: Load<T>,
+    /** 中身を出したまま読み込み直している。 */
+    val refreshing: Boolean,
+    /** 読み込み直す。 */
+    val refresh: () -> Unit,
+)
+
+/**
+ * [rememberLoad] と同じだが、読み込み済みのときに読み込み直しても [Load.Loading] に戻さない。
+ * 失敗したら [Load.Failed] にする。
+ */
+@Composable
+fun <T> rememberRefreshableLoad(
+    vararg keys: Any?,
+    errorMessage: (Throwable) -> String = { it.message ?: it.toString() },
+    block: suspend () -> T,
+): RefreshableLoad<T> {
+    var attempt by remember { mutableIntStateOf(0) }
+    var state by remember(*keys) { mutableStateOf<Load<T>>(Load.Loading) }
+    var refreshing by remember(*keys) { mutableStateOf(false) }
+    LaunchedEffect(*keys, attempt) {
+        if (state is Load.Ready) refreshing = true else state = Load.Loading
+        try {
+            state = runCatchingCancellable { block() }.fold({ Load.Ready(it) }, { Load.Failed(errorMessage(it)) })
+        } finally {
+            refreshing = false
+        }
+    }
+    return RefreshableLoad(state, refreshing) { attempt++ }
+}
+
 // ---------------- ホーム ----------------
 
 @Composable
@@ -134,6 +171,14 @@ fun AccountButton(account: AccountInfo?, onClick: () -> Unit) {
 
 // ---------------- ライブラリ ----------------
 
+/** ライブラリで選んでいるタブ。プレイリストを開いて戻ってきても同じタブを出すため、画面の外で持つ。 */
+class LibraryTabs {
+    /** 0：YouTube Music、1：ローカル。 */
+    var tab by mutableIntStateOf(0)
+    /** YouTube Music の中の「共有」を出している。 */
+    var showShared by mutableStateOf(false)
+}
+
 @Composable
 fun LibraryScreen(
     isLoggedIn: Boolean,
@@ -154,12 +199,20 @@ fun LibraryScreen(
     onCreatePlaylist: () -> Unit = {},
     /** YouTube Music に新しいプレイリストを作る（ログインしているときだけ出す）。 */
     onCreateYouTubePlaylist: () -> Unit = {},
+    /** 共有された URL から、プレイリスト・ミックスリストを取り込む。 */
+    onImportPlaylist: () -> Unit = {},
+    /** YouTube Music のライブラリを、中身を出したまま読み込み直している（引っ張って更新）。 */
+    libraryRefreshing: Boolean = false,
+    onRefreshLibrary: () -> Unit = onRetry,
+    /** URL から取り込んだ他の人のプレイリスト（「共有」）。 */
+    sharedPlaylists: List<MusicItem.CollectionItem> = emptyList(),
+    tabs: LibraryTabs = remember { LibraryTabs() },
     smbServers: List<SmbServer>? = null,
     onOpenSmb: (SmbServer) -> Unit = {},
     onEditSmb: (SmbServer) -> Unit = {},
     onAddSmb: () -> Unit = {},
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val tab = tabs.tab
     Column(Modifier.fillMaxSize()) {
         Text(
             tr("ライブラリ", "Library", "المكتبة", "Biblioteko"),
@@ -168,11 +221,14 @@ fun LibraryScreen(
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
         )
         PrimaryTabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("YouTube Music") }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(tr("ローカル", "Local", "محلي", "Lokaj")) }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+            Tab(selected = tab == 0, onClick = { tabs.tab = 0 }, text = { Text("YouTube Music") }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+            Tab(selected = tab == 1, onClick = { tabs.tab = 1 }, text = { Text(tr("ローカル", "Local", "محلي", "Lokaj")) }, unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         when (tab) {
-            0 -> YouTubeLibrary(isLoggedIn, pins, load, onRetry, onLogin, onOpen, onCreateYouTubePlaylist, contentPadding)
+            0 -> YouTubeLibrary(
+                isLoggedIn, pins, load, sharedPlaylists, tabs, onRetry, onLogin, onOpen, onCreateYouTubePlaylist, onImportPlaylist,
+                libraryRefreshing, onRefreshLibrary, contentPadding,
+            )
             else -> LocalLibrary(
                 localPlaylists, onOpenLocalPlaylist, onCreatePlaylist,
                 downloads, currentVideoId, onPlayDownloads, onRetryDownload, downloadSort, onDownloadSortChange, contentPadding,
@@ -182,8 +238,56 @@ fun LibraryScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun YouTubeLibrary(
+    isLoggedIn: Boolean,
+    pins: List<MusicItem.CollectionItem>,
+    load: Load<List<MusicItem.CollectionItem>>,
+    shared: List<MusicItem.CollectionItem>,
+    tabs: LibraryTabs,
+    onRetry: () -> Unit,
+    onLogin: () -> Unit,
+    onOpen: (MusicItem.CollectionItem) -> Unit,
+    onCreatePlaylist: () -> Unit,
+    onImportPlaylist: () -> Unit,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    contentPadding: PaddingValues,
+) {
+    val showShared = tabs.showShared
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !showShared,
+                onClick = { tabs.showShared = false },
+                label = { Text(tr("自分", "Mine", "قوائمي", "Miaj")) },
+            )
+            FilterChip(
+                selected = showShared,
+                onClick = { tabs.showShared = true },
+                label = { Text(tr("共有", "Shared", "المشتركة", "Komunaj") + if (shared.isNotEmpty()) " ${shared.size}" else "") },
+            )
+        }
+        // いちばん上でさらに下に引っ張ると、読み込み直す
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize(),
+            enabled = if (showShared) shared.isNotEmpty() else isLoggedIn,
+        ) {
+            if (showShared) {
+                SharedYouTubeLibrary(shared, onOpen, onImportPlaylist, contentPadding)
+            } else {
+                MyYouTubeLibrary(isLoggedIn, pins, load, onRetry, onLogin, onOpen, onCreatePlaylist, contentPadding)
+            }
+        }
+    }
+}
+
+/** 「自分」：ピン止めと、YouTube Music のアカウントのライブラリのプレイリスト。 */
+@Composable
+private fun MyYouTubeLibrary(
     isLoggedIn: Boolean,
     pins: List<MusicItem.CollectionItem>,
     load: Load<List<MusicItem.CollectionItem>>,
@@ -232,6 +336,40 @@ private fun YouTubeLibrary(
                 items(load.value, key = { it.browseId }) { CollectionRow(it, pinned = false, onClick = { onOpen(it) }) }
             }
         }
+    }
+}
+
+/** 「共有」：URL から取り込んだ他の人のプレイリスト。ログインしていなくても使える。 */
+@Composable
+private fun SharedYouTubeLibrary(
+    shared: List<MusicItem.CollectionItem>,
+    onOpen: (MusicItem.CollectionItem) -> Unit,
+    onImportPlaylist: () -> Unit,
+    contentPadding: PaddingValues,
+) {
+    LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
+        item(key = "import") {
+            TwoLineRow(
+                title = tr("URL から取り込む", "Import from URL", "استيراد من رابط", "Importi el URL"),
+                subtitle = tr("YouTube のプレイリスト・ミックスリスト", "YouTube playlists and mixes", "قوائم ومزيجات YouTube", "Ludlistoj kaj miksaĵoj de YouTube"),
+                onClick = onImportPlaylist,
+                titleColor = MaterialTheme.colorScheme.primary,
+                artwork = { IconTile(Icons.Default.Link, MaterialTheme.colorScheme.surfaceVariant, tint = MaterialTheme.colorScheme.primary) },
+            )
+        }
+        if (shared.isEmpty()) {
+            item {
+                LocalMessage(
+                    tr(
+                        "他の人のプレイリストの URL を取り込むと、ここに表示されます。曲は写さず、開くたびに YouTube の最新の内容を読み込みます。",
+                        "Playlists you import from other people's URLs appear here. Songs aren't copied: the latest version is loaded from YouTube each time you open one.",
+                        "تظهر هنا القوائم التي تستوردها من روابط الآخرين. لا تُنسخ الأغاني: يُحمّل أحدث محتوى من YouTube في كل مرة تفتحها.",
+                        "Ludlistoj importitaj el URL-oj de aliaj homoj aperas ĉi tie. Kantoj ne estas kopiitaj: la plej nova versio estas ŝargata el YouTube ĉiufoje.",
+                    ),
+                )
+            }
+        }
+        items(shared, key = { "shared-${it.browseId}" }) { CollectionRow(it, pinned = false, onClick = { onOpen(it) }) }
     }
 }
 

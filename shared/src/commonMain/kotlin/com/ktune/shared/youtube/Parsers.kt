@@ -139,6 +139,15 @@ internal object Parsers {
 
     // ---------- 次に再生（ラジオ） ----------
 
+    /** ミックスリストの名前（再生キューの見出し）。 */
+    fun watchQueueTitle(root: JsonElement): String? =
+        root.findFirst("playlistPanelRenderer")?.get("title").text?.takeIf { it.isNotBlank() }
+
+    /** ミックスリストの続きを取るためのトークン。 */
+    fun watchQueueContinuation(root: JsonElement): String? =
+        root.findFirst("nextRadioContinuationData")?.get("continuation").str
+            ?: root.findFirst("nextContinuationData")?.get("continuation").str
+
     fun watchQueue(root: JsonElement): List<Song> =
         root.findAll("playlistPanelVideoRenderer").mapNotNull { r ->
             val videoId = r["videoId"].str ?: return@mapNotNull null

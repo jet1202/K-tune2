@@ -54,6 +54,9 @@ data class CollectionPage(
     val setVideoIds: Map<String, String> = emptyMap(),
 )
 
+/** URL から取り込んだプレイリスト・ミックスリスト。 */
+data class ImportedPlaylist(val title: String, val songs: List<Song>)
+
 /** プレイリストの続き（2ページ目以降）。 */
 data class CollectionChunk(
     val songs: List<Song>,

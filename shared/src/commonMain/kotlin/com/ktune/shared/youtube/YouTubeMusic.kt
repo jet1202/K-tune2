@@ -11,6 +11,7 @@ import com.ktune.shared.model.CollectionChunk
 import com.ktune.shared.model.CollectionPage
 import com.ktune.shared.model.CommentPage
 import com.ktune.shared.model.HomeSection
+import com.ktune.shared.model.ImportedPlaylist
 import com.ktune.shared.model.MusicItem
 import com.ktune.shared.model.ResolvedStream
 import com.ktune.shared.model.Song
@@ -203,6 +204,40 @@ class YouTubeMusic(
     /** 1曲から始まる「ラジオ」の再生キュー。 */
     suspend fun radio(videoId: String): List<Song> =
         Parsers.watchQueue(innerTube.next(client, videoId = videoId, playlistId = "RDAMVM$videoId").json())
+
+    /**
+     * 共有された URL のプレイリスト・ミックスリストの曲をすべて取る。
+     * ミックスリストは開くたびに中身が変わるので、今の再生キュー（最大で [MAX_MIX_SONGS] 曲）を取る。
+     */
+    suspend fun importPlaylist(ref: PlaylistRef): ImportedPlaylist {
+        val imported = if (ref.isMix) importMix(ref) else {
+            val page = collection("VL${ref.playlistId}")
+            ImportedPlaylist(page.title, (page.songs + collectionRest(page.continuation)).distinctBy { it.videoId })
+        }
+        if (imported.songs.isEmpty()) error(tr("曲が見つかりませんでした", "No songs found", "لم يُعثر على أغانٍ", "Neniuj kantoj trovitaj"))
+        return imported
+    }
+
+    private suspend fun importMix(ref: PlaylistRef): ImportedPlaylist {
+        // RDAMVM… は、後ろが元の曲の ID
+        val videoId = ref.videoId ?: ref.playlistId.removePrefix("RDAMVM").takeIf { ref.playlistId.startsWith("RDAMVM") }
+        val first = innerTube.next(client, videoId = videoId, playlistId = ref.playlistId).json()
+        val songs = Parsers.watchQueue(first).toMutableList()
+        var token = Parsers.watchQueueContinuation(first)
+        var pages = 0
+        while (token != null && songs.distinctBy { it.videoId }.size < MAX_MIX_SONGS && pages++ < 5) {
+            val next = innerTube.next(client, playlistId = ref.playlistId, continuation = token).json()
+            val more = Parsers.watchQueue(next)
+            if (more.isEmpty()) break
+            songs += more
+            token = Parsers.watchQueueContinuation(next)
+        }
+        val unique = songs.distinctBy { it.videoId }.take(MAX_MIX_SONGS)
+        // YouTube Music は名前を返さないので、YouTube と同じく「ミックスリスト - 最初の曲」にする
+        val mix = tr("ミックスリスト", "Mix", "مزيج", "Miksaĵo")
+        val title = Parsers.watchQueueTitle(first) ?: unique.firstOrNull()?.let { "$mix - ${it.title}" } ?: mix
+        return ImportedPlaylist(title, unique)
+    }
 
     // ---------- 歌詞 ----------
 
@@ -525,6 +560,8 @@ class YouTubeMusic(
         /** 検索の絞り込み（曲だけ・動画だけ）。 */
         const val SEARCH_SONGS = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
         const val SEARCH_VIDEOS = "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D"
+        /** ミックスリストから取り込む曲の上限。 */
+        const val MAX_MIX_SONGS = 100
     }
 
     fun close() {

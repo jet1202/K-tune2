@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlaylistRemove
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
@@ -106,6 +107,8 @@ fun CollectionMenuButton(
     onAddToPlaylist: (() -> Unit)? = null,
     onDeletePlaylist: (() -> Unit)? = null,
     onReorder: (() -> Unit)? = null,
+    /** ライブラリの「共有」から外す。 */
+    onRemoveShared: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
@@ -119,6 +122,7 @@ fun CollectionMenuButton(
         onDownloadAll?.let { download -> MenuItem(tr("すべてダウンロード", "Download all", "تنزيل الكل", "Elŝuti ĉiujn"), Icons.Default.Download) { open = false; download() } }
         onReorder?.let { reorder -> MenuItem(reorderLabel(), Icons.Default.SwapVert) { open = false; reorder() } }
         onDeletePlaylist?.let { delete -> MenuItem(tr("プレイリストを削除", "Delete playlist", "حذف القائمة", "Forigi la ludliston"), Icons.Default.Delete) { open = false; delete() } }
+        onRemoveShared?.let { remove -> MenuItem(tr("「共有」から外す", "Remove from Shared", "إزالة من «المشتركة»", "Forigi el Komunaj"), Icons.Default.RemoveCircleOutline) { open = false; remove() } }
     }
 }
 

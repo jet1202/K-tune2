@@ -30,9 +30,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -45,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ktune.shared.i18n.tr
 import com.ktune.shared.model.MusicItem
@@ -62,6 +66,10 @@ import com.ktune.shared.model.Song
 import com.ktune.shared.model.SongSort
 import com.ktune.shared.storage.LocalPlaylist
 import com.ktune.shared.storage.LocalPlaylistStore
+import com.ktune.shared.util.runCatchingCancellable
+import com.ktune.shared.youtube.PlaylistRef
+import com.ktune.shared.youtube.PlaylistUrl
+import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -96,7 +104,82 @@ fun PlaylistNameDialog(
     )
 }
 
-/** 曲をどのプレイリストに追加するか選ぶダイアログ。新しいプレイリストも作れる。 */
+/**
+ * 共有された URL から、プレイリスト・ミックスリストをアプリ内のプレイリストとして取り込むダイアログ。
+ * [onImport] は取り込みに失敗したら例外を投げる。成功したら呼び出し側でダイアログを閉じる。
+ */
+@Composable
+fun ImportPlaylistDialog(
+    onImport: suspend (PlaylistRef) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var url by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val ref = PlaylistUrl.parse(url)
+    val notPlaylist = url.isNotBlank() && ref == null
+    AlertDialog(
+        onDismissRequest = { if (!loading) onDismiss() },
+        title = { Text(tr("URL から取り込む", "Import from URL", "استيراد من رابط", "Importi el URL")) },
+        text = {
+            Column {
+                Text(
+                    tr(
+                        "YouTube や YouTube Music のプレイリスト・ミックスリストの URL を貼り付けてください。プレイリストは「共有」に追加し、開くたびに YouTube の最新の内容を表示します。",
+                        "Paste the URL of a YouTube or YouTube Music playlist or mix. Playlists are added to Shared and always show the latest version from YouTube.",
+                        "الصق رابط قائمة تشغيل أو مزيج من YouTube أو YouTube Music. تُضاف القوائم إلى «المشتركة» وتعرض دائمًا أحدث محتوى من YouTube.",
+                        "Algluu la URL de ludlisto aŭ miksaĵo de YouTube aŭ YouTube Music. Ludlistoj aldoniĝas al Komunaj kaj ĉiam montras la plej novan version el YouTube.",
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it; error = null },
+                    label = { Text("URL") },
+                    singleLine = true,
+                    enabled = !loading,
+                    isError = error != null || notPlaylist,
+                    supportingText = {
+                        when {
+                            error != null -> Text(error.orEmpty())
+                            notPlaylist -> Text(tr("プレイリストやミックスリストの URL ではありません", "This isn't a playlist or mix URL", "هذا ليس رابط قائمة تشغيل أو مزيج", "Ĉi tio ne estas URL de ludlisto aŭ miksaĵo"))
+                            ref?.isMix == true -> Text(tr("ミックスリストは中身が毎回変わるので、今の曲（最大100曲）を「ローカル」に保存します", "Mixes change every time, so the current songs (up to 100) are saved to Local", "يتغيّر المزيج في كل مرة، لذا تُحفظ الأغاني الحالية (حتى 100) في «المحلي»", "Miksaĵoj ŝanĝiĝas ĉiufoje, do la nunaj kantoj (ĝis 100) estas konservitaj en Lokaj"))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = ref != null && !loading,
+                onClick = {
+                    val target = ref ?: return@TextButton
+                    scope.launch {
+                        loading = true
+                        runCatchingCancellable { onImport(target) }.onFailure { error = it.message ?: it.toString() }
+                        loading = false
+                    }
+                },
+            ) { Text(tr("取り込む", "Import", "استيراد", "Importi")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !loading) { Text(tr("キャンセル", "Cancel", "إلغاء", "Nuligi")) } },
+    )
+}
+
+/** 新しく作るプレイリストの場所。 */
+private enum class NewPlaylistPlace { Local, YouTube }
+
+/**
+ * 曲をどのプレイリストに追加するか選ぶダイアログ。アプリ内と YouTube Music の両方のプレイリストを出し、新しいプレイリストも作れる。
+ * [remote] は自分の YouTube Music のプレイリスト。null ならログインしていない。
+ */
 @Composable
 fun AddToPlaylistDialog(
     songCount: Int,
@@ -104,17 +187,20 @@ fun AddToPlaylistDialog(
     onAdd: (LocalPlaylist) -> Unit,
     onCreate: (String) -> Unit,
     onDismiss: () -> Unit,
-    /** 追加できる YouTube Music のプレイリスト（自分のもの）。 */
-    remotePlaylists: List<MusicItem.CollectionItem> = emptyList(),
+    remote: Load<List<MusicItem.CollectionItem>>? = null,
+    onRetryRemote: () -> Unit = {},
     onAddRemote: (MusicItem.CollectionItem) -> Unit = {},
+    onCreateRemote: (String) -> Unit = {},
 ) {
-    var creating by remember { mutableStateOf(playlists.isEmpty()) }
-    if (creating) {
+    // どちらにもプレイリストがなく、YouTube Music も使えないときは、すぐに名前を入れる画面にする
+    var creating by remember { mutableStateOf(if (playlists.isEmpty() && remote == null) NewPlaylistPlace.Local else null) }
+    creating?.let { place ->
         PlaylistNameDialog(
-            title = tr("新しいプレイリスト", "New playlist", "قائمة جديدة", "Nova ludlisto"),
+            title = if (place == NewPlaylistPlace.YouTube) tr("YouTube Music に新しいプレイリスト", "New YouTube Music playlist", "قائمة جديدة في YouTube Music", "Nova ludlisto en YouTube Music")
+            else tr("新しいプレイリスト", "New playlist", "قائمة جديدة", "Nova ludlisto"),
             confirmLabel = tr("作成して追加", "Create and add", "إنشاء وإضافة", "Krei kaj aldoni"),
-            onConfirm = onCreate,
-            onDismiss = { if (playlists.isEmpty()) onDismiss() else creating = false },
+            onConfirm = if (place == NewPlaylistPlace.YouTube) onCreateRemote else onCreate,
+            onDismiss = { if (playlists.isEmpty() && remote == null) onDismiss() else creating = null },
         )
         return
     }
@@ -122,17 +208,46 @@ fun AddToPlaylistDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (songCount == 1) tr("プレイリストに追加", "Add to playlist", "إضافة إلى قائمة", "Aldoni al ludlisto") else tr("${songCount}曲をプレイリストに追加", "Add to playlist", "إضافة إلى قائمة", "Aldoni al ludlisto")) },
         text = {
-            LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                item {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { creating = true }.padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(16.dp))
-                        Text(tr("新しいプレイリスト", "New playlist", "قائمة جديدة", "Nova ludlisto"), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
+            LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                // YouTube Music の自分のプレイリスト（ログインしているときだけ）
+                if (remote != null) {
+                    item { AddTargetHeader("YouTube Music") }
+                    item { NewPlaylistRow(tr("YouTube Music に新しいプレイリスト", "New YouTube Music playlist", "قائمة جديدة في YouTube Music", "Nova ludlisto en YouTube Music")) { creating = NewPlaylistPlace.YouTube } }
+                    when (remote) {
+                        Load.Loading -> item {
+                            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(16.dp))
+                                Text(tr("読み込み中…", "Loading…", "جارٍ التحميل…", "Ŝargante…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        is Load.Failed -> item {
+                            Row(Modifier.fillMaxWidth().clickable(onClick = onRetryRemote).padding(vertical = 12.dp)) {
+                                Text(
+                                    tr("読み込めませんでした。タップして再読み込み", "Couldn't load. Tap to retry", "تعذّر التحميل. اضغط لإعادة المحاولة", "Ne eblis ŝargi. Tuŝu por reprovi"),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                        is Load.Ready -> items(remote.value, key = { "yt-${it.browseId}" }) { p ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onAddRemote(p) }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Artwork(p.thumbnailUrl, 40.dp, shape = RoundedCornerShape(5.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(p.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (p.subtitle.isNotBlank()) {
+                                        Text(p.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
                     }
+                    item { AddTargetHeader(tr("アプリ内", "In app", "داخل التطبيق", "En la aplikaĵo"), top = 16.dp) }
                 }
+                item { NewPlaylistRow(tr("新しいプレイリスト", "New playlist", "قائمة جديدة", "Nova ludlisto")) { creating = NewPlaylistPlace.Local } }
                 items(playlists, key = { it.id }) { p ->
                     Row(
                         Modifier.fillMaxWidth().clickable { onAdd(p) }.padding(vertical = 8.dp),
@@ -146,35 +261,32 @@ fun AddToPlaylistDialog(
                         }
                     }
                 }
-                if (remotePlaylists.isNotEmpty()) {
-                    item {
-                        Text(
-                            "YouTube Music",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-                        )
-                    }
-                    items(remotePlaylists, key = { "yt-${it.browseId}" }) { p ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onAddRemote(p) }.padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Artwork(p.thumbnailUrl, 40.dp, shape = RoundedCornerShape(5.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(p.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (p.subtitle.isNotBlank()) {
-                                    Text(p.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("キャンセル", "Cancel", "إلغاء", "Nuligi")) } },
     )
+}
+
+@Composable
+private fun AddTargetHeader(text: String, top: Dp = 0.dp) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = top, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun NewPlaylistRow(label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(16.dp))
+        Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
+    }
 }
 
 /** プレイリストの画像：最初の曲のジャケット。曲がなければアイコン。 */
@@ -369,10 +481,13 @@ fun PlaylistDialogs(
     onCreated: (id: String) -> Unit,
     /** 削除する直前に呼ぶ（開いていれば閉じる）。 */
     onDeleted: (id: String) -> Unit,
-    /** 追加先に出す YouTube Music のプレイリスト。 */
-    remotePlaylists: List<MusicItem.CollectionItem> = emptyList(),
+    /** 追加先に出す自分の YouTube Music のプレイリスト。null ならログインしていない。 */
+    remotePlaylists: Load<List<MusicItem.CollectionItem>>? = null,
+    onRetryRemote: () -> Unit = {},
     /** YouTube Music のプレイリストに曲を追加する（結果の知らせは呼ぶ側で出す）。 */
     onAddRemote: (MusicItem.CollectionItem, List<Song>) -> Unit = { _, _ -> },
+    /** YouTube Music に新しいプレイリストを作って曲を追加する（結果の知らせは呼ぶ側で出す）。 */
+    onCreateRemote: (name: String, List<Song>) -> Unit = { _, _ -> },
 ) {
     val playlists by store.playlists.collectAsState()
     state.adding?.let { songs ->
@@ -396,10 +511,15 @@ fun PlaylistDialogs(
                 onMessage(tr("プレイリスト「$name」を作成しました", "Created playlist \"$name\"", "أُنشئت القائمة «$name»", "Kreis la ludliston „$name“"))
             },
             onDismiss = { state.adding = null },
-            remotePlaylists = remotePlaylists,
+            remote = remotePlaylists,
+            onRetryRemote = onRetryRemote,
             onAddRemote = { p ->
                 state.adding = null
                 onAddRemote(p, songs)
+            },
+            onCreateRemote = { name ->
+                state.adding = null
+                onCreateRemote(name, songs)
             },
         )
     }

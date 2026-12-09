@@ -81,6 +81,7 @@ import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.storage.LocalPlaylistStore
 import com.ktune.shared.storage.PinStore
+import com.ktune.shared.storage.SharedPlaylistStore
 import com.ktune.shared.update.AppUpdate
 import com.ktune.shared.update.UpdateChecker
 import com.ktune.shared.util.LruCache
@@ -88,6 +89,7 @@ import com.ktune.shared.util.runCatchingCancellable
 import com.ktune.shared.youtube.YouTubeMusic
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -145,6 +147,7 @@ fun KtuneApp(
     youTube: YouTubeMusic,
     player: PlayerController,
     pinStore: PinStore,
+    sharedPlaylistStore: SharedPlaylistStore,
     settings: AppSettings,
     playlistStore: LocalPlaylistStore,
     accountStore: AccountStore,
@@ -156,12 +159,19 @@ fun KtuneApp(
         val session by youTube.session.collectAsState()
         val playerState by player.state.collectAsState()
         val pins by pinStore.pins.collectAsState()
+        val sharedPlaylists by sharedPlaylistStore.playlists.collectAsState()
         val localPlaylists by playlistStore.playlists.collectAsState()
         val playlistDialogs = remember { PlaylistDialogState() }
         val smbServers = platform.networkShares?.servers?.collectAsState()?.value
         var smbDialog by remember { mutableStateOf<SmbDialog?>(null) }
         // YouTube Music のプレイリストの作成・削除のダイアログ
         var creatingYouTubePlaylist by remember { mutableStateOf(false) }
+        // URL からプレイリスト・ミックスリストを取り込むダイアログ
+        var importingPlaylist by remember { mutableStateOf(false) }
+        // ライブラリで選んでいるタブ（プレイリストを開いて戻っても同じタブにする）
+        val libraryTabs = remember { LibraryTabs() }
+        // 「共有」のプレイリストの名前・画像を読み込み直している（引っ張って更新）
+        var sharedRefreshing by remember { mutableStateOf(false) }
         var deletingYouTubePlaylist by remember { mutableStateOf<MusicItem.CollectionItem?>(null) }
         // 手で並べ替えている画面（[reorderKey]）。ほかの画面へ移ったら終わる
         var reorderingKey by remember { mutableStateOf<String?>(null) }
@@ -182,7 +192,9 @@ fun KtuneApp(
         var infoSong by remember { mutableStateOf<Song?>(null) }
 
         val (home, retryHome) = rememberLoad(session, I18n.language) { youTube.home() }
-        val (library, retryLibrary) = rememberLoad(session) { if (session != null) youTube.libraryPlaylists() else emptyList() }
+        val libraryLoad = rememberRefreshableLoad(session) { if (session != null) youTube.libraryPlaylists() else emptyList() }
+        val library = libraryLoad.load
+        val retryLibrary = libraryLoad.refresh
         val (account, _) = rememberLoad(session) { youTube.account() }
         val savedAccounts by accountStore.accounts.collectAsState()
         val activeAccountId by accountStore.activeId.collectAsState()
@@ -207,9 +219,36 @@ fun KtuneApp(
             scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(message) }
         }
 
+        /** 「共有」のプレイリストの名前・画像を、YouTube の今の内容に合わせる。読めなかったもの（削除・非公開など）はそのまま。 */
+        fun refreshShared() {
+            if (sharedRefreshing || sharedPlaylists.isEmpty()) return
+            scope.launch {
+                sharedRefreshing = true
+                try {
+                    sharedPlaylists.map { item ->
+                        async {
+                            runCatchingCancellable { youTube.collection(item.browseId) }.getOrNull()
+                                ?.let { p -> sharedPlaylistStore.refresh(item.browseId, p.title, p.subtitle, p.thumbnailUrl) }
+                        }
+                    }.awaitAll()
+                } finally {
+                    sharedRefreshing = false
+                }
+            }
+        }
+
         // 曲を追加できる YouTube Music のプレイリスト。「高く評価した曲」（LM）は追加先にしない
-        val ownYouTubePlaylists = (library as? Load.Ready)?.value.orEmpty()
-            .filter { it.kind == CollectionKind.Playlist && it.browseId.startsWith("VL") && it.browseId != "VLLM" }
+        fun List<MusicItem.CollectionItem>.addable() =
+            filter { it.kind == CollectionKind.Playlist && it.browseId.startsWith("VL") && it.browseId != "VLLM" }
+        // 「プレイリストに追加」に出す YouTube Music のプレイリスト（読み込み中・失敗も伝える）。ログインしていなければ null
+        val addableYouTubePlaylists: Load<List<MusicItem.CollectionItem>>? = if (session == null) null else when (val l = library) {
+            is Load.Ready -> Load.Ready(l.value.addable())
+            is Load.Failed -> l
+            Load.Loading -> Load.Loading
+        }
+        // 「プレイリストに追加」を開いたときにライブラリの読み込みに失敗していたら、読み込み直す
+        val addingSongs = playlistDialogs.adding != null
+        LaunchedEffect(addingSongs) { if (addingSongs && library is Load.Failed) retryLibrary() }
 
         // 新しいバージョンのお知らせ。起動したときに1回だけ調べる
         var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
@@ -323,6 +362,11 @@ fun KtuneApp(
                 val (page, retryPage) = rememberLoad(collectionRoute?.item?.browseId, session) {
                     collectionRoute?.let { youTube.collection(it.item.browseId) }
                 }
+                // 「共有」のプレイリストを開いたら、一覧に出す名前・画像も今の内容にする
+                LaunchedEffect(page) {
+                    val p = (page as? Load.Ready)?.value ?: return@LaunchedEffect
+                    collectionRoute?.item?.browseId?.let { sharedPlaylistStore.refresh(it, p.title, p.subtitle, p.thumbnailUrl) }
+                }
                 // 開いているプレイリストの曲の並べ方（YouTube Music のプレイリストは画面ごと。最初は「デフォルト」）
                 var collectionSort by rememberSaveable(collectionRoute?.item?.browseId) { mutableStateOf(SongSort.Default) }
                 val reorderKey = route?.reorderKey()
@@ -380,6 +424,11 @@ fun KtuneApp(
                                             canDownload = platform.downloads != null,
                                             withFullSongs = ::withFullSongs,
                                             onDelete = if (editable) ({ deletingYouTubePlaylist = route.item }) else null,
+                                            onRemoveShared = if (sharedPlaylists.any { it.browseId == route.item.browseId }) ({
+                                                sharedPlaylistStore.remove(route.item.browseId)
+                                                toast(tr("「共有」から外しました", "Removed from Shared", "أُزيلت من «المشتركة»", "Forigita el Komunaj"))
+                                                stack.removeLastOrNull()
+                                            }) else null,
                                             onReorder = if (editable) ({
                                                 // 並べ替えは、YouTube Music に並べてある順（デフォルト）で行う
                                                 collectionSort = SongSort.Default
@@ -579,6 +628,11 @@ fun KtuneApp(
                                     onOpenLocalPlaylist = { stack += Route.LocalPlaylist(it.id) },
                                     onCreatePlaylist = { playlistDialogs.creating = true },
                                     onCreateYouTubePlaylist = { creatingYouTubePlaylist = true },
+                                    onImportPlaylist = { importingPlaylist = true },
+                                    libraryRefreshing = libraryLoad.refreshing || sharedRefreshing,
+                                    onRefreshLibrary = { retryLibrary(); refreshShared() },
+                                    sharedPlaylists = sharedPlaylists,
+                                    tabs = libraryTabs,
                                     smbServers = smbServers,
                                     onOpenSmb = { stack += Route.SmbFolder(it.id, it.path) },
                                     onEditSmb = { smbDialog = SmbDialog.Edit(it) },
@@ -638,7 +692,21 @@ fun KtuneApp(
                     onMessage = ::toast,
                     onCreated = { id -> stack += Route.LocalPlaylist(id) },
                     onDeleted = { id -> if ((stack.lastOrNull() as? Route.LocalPlaylist)?.id == id) stack.removeLastOrNull() },
-                    remotePlaylists = ownYouTubePlaylists,
+                    remotePlaylists = addableYouTubePlaylists,
+                    onRetryRemote = retryLibrary,
+                    onCreateRemote = { name, songs ->
+                        scope.launch {
+                            runCatchingCancellable {
+                                val browseId = youTube.createPlaylist(name)
+                                youTube.addToPlaylist(browseId, songs.map { it.videoId })
+                            }
+                                .onSuccess {
+                                    toast(tr("YouTube Music にプレイリスト「$name」を作成しました（非公開）", "Created private YouTube Music playlist \"$name\"", "أُنشئت القائمة الخاصة «$name» في YouTube Music", "Kreis la privatan ludliston „$name“ en YouTube Music"))
+                                    retryLibrary()
+                                }
+                                .onFailure { toast(it.message ?: "Error") }
+                        }
+                    },
                     onAddRemote = { p, songs ->
                         fullLists.removeIf { it == p.browseId }
                         scope.launch {
@@ -655,6 +723,39 @@ fun KtuneApp(
                         }
                     },
                 )
+                if (importingPlaylist) {
+                    ImportPlaylistDialog(
+                        onImport = { ref ->
+                            if (ref.isMix) {
+                                // ミックスリストは開くたびに中身が変わるので、今の曲をアプリ内のプレイリスト（ローカル）に保存する
+                                val imported = youTube.importPlaylist(ref)
+                                val id = playlistStore.create(imported.title, imported.songs)
+                                importingPlaylist = false
+                                val n = imported.songs.size
+                                toast(tr("「${imported.title}」をローカルに保存しました（${n}曲）", "Saved \"${imported.title}\" to Local ($n songs)", "حُفظت «${imported.title}» في المحلي (الأغاني: $n)", "Konservis „${imported.title}“ en Lokaj ($n kantojn)"))
+                                stack += Route.LocalPlaylist(id)
+                            } else {
+                                // ふつうのプレイリストは曲を写さず、YouTube のプレイリストのまま「共有」に登録する（開くたびに最新になる）
+                                val browseId = "VL${ref.playlistId}"
+                                val p = youTube.collection(browseId)
+                                if (p.title.isBlank() && p.songs.isEmpty()) {
+                                    error(tr("プレイリストが見つかりませんでした（非公開か、削除された可能性があります）", "Playlist not found (it may be private or deleted)", "لم يُعثر على القائمة (ربما خاصة أو محذوفة)", "Ludlisto ne trovita (eble privata aŭ forigita)"))
+                                }
+                                val item = MusicItem.CollectionItem(browseId, p.title, p.subtitle, p.thumbnailUrl, CollectionKind.Playlist)
+                                importingPlaylist = false
+                                val own = p.editable || (library as? Load.Ready)?.value.orEmpty().any { it.browseId == browseId }
+                                if (own) {
+                                    toast(tr("「${p.title}」は「自分」にあるプレイリストです", "\"${p.title}\" is already in Mine", "«${p.title}» موجودة بالفعل في «قوائمي»", "„${p.title}“ jam estas en Miaj"))
+                                } else {
+                                    sharedPlaylistStore.add(item)
+                                    toast(tr("「${p.title}」を「共有」に追加しました", "Added \"${p.title}\" to Shared", "أُضيفت «${p.title}» إلى «المشتركة»", "Aldonis „${p.title}“ al Komunaj"))
+                                }
+                                stack += Route.Collection(item)
+                            }
+                        },
+                        onDismiss = { importingPlaylist = false },
+                    )
+                }
                 if (creatingYouTubePlaylist) {
                     PlaylistNameDialog(
                         title = tr("YouTube Music に新しいプレイリスト", "New YouTube Music playlist", "قائمة جديدة في YouTube Music", "Nova ludlisto en YouTube Music"),
@@ -736,6 +837,8 @@ private fun CollectionActions(
     /** 自分の YouTube Music のプレイリストを削除する。null なら出さない。 */
     onDelete: (() -> Unit)? = null,
     onReorder: (() -> Unit)? = null,
+    /** ライブラリの「共有」から外す。null なら出さない。 */
+    onRemoveShared: (() -> Unit)? = null,
 ) {
     val songActions = LocalSongActions.current
     IconButton(onClick = onTogglePin) {
@@ -753,6 +856,7 @@ private fun CollectionActions(
         onAddToPlaylist = { withFullSongs(songActions::addToPlaylist) },
         onDeletePlaylist = onDelete,
         onReorder = onReorder,
+        onRemoveShared = onRemoveShared,
     )
 }
 

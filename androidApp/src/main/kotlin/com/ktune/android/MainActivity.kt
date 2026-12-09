@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                     youTube = app.youTube,
                     player = player,
                     pinStore = app.pinStore,
+                    sharedPlaylistStore = app.sharedPlaylistStore,
                     playlistStore = app.playlistStore,
                     settings = app.settings,
                     platform = platform,
