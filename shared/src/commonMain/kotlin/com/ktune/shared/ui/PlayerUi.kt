@@ -27,12 +27,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.FilterNone
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -43,11 +45,14 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.TimerOff
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -84,11 +89,16 @@ import com.ktune.shared.player.EndAction
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.player.PlayerController
 import com.ktune.shared.player.PlayerState
+import com.ktune.shared.player.SleepTimer
+import com.ktune.shared.player.SleepTimerMode
 import com.ktune.shared.player.duplicateIndices
+import com.ktune.shared.player.formatRemaining
 import com.ktune.shared.settings.EqualizerInfo
 import com.ktune.shared.settings.Settings
 import com.ktune.shared.settings.StreamQuality
 import com.ktune.shared.util.runCatchingCancellable
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -172,6 +182,7 @@ fun NowPlayingScreen(
     loadLyrics: (suspend (Song) -> Lyrics?)? = null,
     loadComments: (suspend (String) -> CommentPage)? = null,
     loadMoreComments: (suspend (String) -> CommentPage)? = null,
+    sleepTimer: SleepTimer? = null,
 ) {
     val song = state.current ?: return
     var panel by remember { mutableStateOf(NowPlayingPanel.Artwork) }
@@ -198,6 +209,7 @@ fun NowPlayingScreen(
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                 )
+                if (sleepTimer != null) SleepTimerButton(sleepTimer, onMessage)
             }
 
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -433,6 +445,91 @@ private fun BottomOption(label: String, icon: ImageVector, active: Boolean, onCl
             contentDescription = label,
             tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * 「再生中」画面の右上のスリープタイマー。動いているときは残り時間（または「曲の終わり」）を横に出す。
+ * 押すとメニューが開き、止めるまでの時間・延長・取り消しを選べる。
+ */
+@Composable
+private fun SleepTimerButton(timer: SleepTimer, onMessage: (String) -> Unit) {
+    val mode by timer.mode.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    // 残り時間の表示は1秒ごとに更新する
+    var remaining by remember { mutableStateOf(timer.remaining(mode)) }
+    LaunchedEffect(mode) {
+        while (true) {
+            remaining = timer.remaining(mode)
+            if (remaining == null) break
+            delay(1000)
+        }
+    }
+    val label = when (mode) {
+        null -> null
+        SleepTimerMode.EndOfSong -> tr("曲の終わり", "End of song", "نهاية الأغنية", "Fino de kanto")
+        is SleepTimerMode.After -> remaining?.let(::formatRemaining)
+    }
+    val description = tr("スリープタイマー", "Sleep timer", "مؤقت النوم", "Dormotempigilo")
+    Box {
+        if (label == null) {
+            IconButton(onClick = { open = true }) {
+                Icon(Icons.Outlined.Bedtime, contentDescription = description)
+            }
+        } else {
+            TextButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = "$description: $label" }) {
+                Icon(Icons.Filled.Bedtime, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(
+                description,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+            if (mode != null) {
+                if (mode is SleepTimerMode.After) {
+                    DropdownMenuItem(
+                        text = { Text(tr("5分延長", "Add 5 minutes", "إضافة 5 دقائق", "Aldoni 5 minutojn")) },
+                        leadingIcon = { Icon(Icons.Default.MoreTime, contentDescription = null) },
+                        onClick = { open = false; timer.extend(5.minutes) },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(tr("タイマーを止める", "Turn off timer", "إيقاف المؤقت", "Malŝalti tempigilon")) },
+                    leadingIcon = { Icon(Icons.Default.TimerOff, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        timer.cancel()
+                        onMessage(tr("スリープタイマーを止めました", "Sleep timer turned off", "أُوقف مؤقت النوم", "Dormotempigilo malŝaltita"))
+                    },
+                )
+                HorizontalDivider()
+            }
+            SleepTimer.PRESETS.forEach { d ->
+                val minutes = d.inWholeMinutes
+                DropdownMenuItem(
+                    text = { Text(tr("${minutes}分", "$minutes min", "$minutes د", "$minutes min")) },
+                    onClick = {
+                        open = false
+                        timer.start(d)
+                        onMessage(tr("${minutes}分後に止めます", "Stopping in $minutes min", "سيتوقف بعد $minutes د", "Haltos post $minutes min"))
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(tr("この曲の終わりまで", "End of this song", "حتى نهاية هذه الأغنية", "Ĝis la fino de ĉi tiu kanto")) },
+                trailingIcon = { RadioButton(selected = mode == SleepTimerMode.EndOfSong, onClick = null) },
+                onClick = {
+                    open = false
+                    timer.startEndOfSong()
+                    onMessage(tr("この曲が終わったら止めます", "Stopping after this song", "سيتوقف بعد هذه الأغنية", "Haltos post ĉi tiu kanto"))
+                },
+            )
+        }
     }
 }
 

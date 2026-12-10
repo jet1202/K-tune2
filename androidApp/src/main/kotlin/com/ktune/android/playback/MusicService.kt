@@ -171,6 +171,10 @@ class MusicService : MediaSessionService() {
             }
         }
         player.addListener(Autoplay(player, youTube, app.settings, scope))
+        SleepTimerEnforcer(player, app.sleepTimer, scope).also {
+            player.addListener(it)
+            it.start()
+        }
         HighQualityFallback(player, youTube, app.settings, app.downloads::isDownloaded, scope).also {
             player.addListener(it)
             player.addAnalyticsListener(it)

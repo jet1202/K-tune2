@@ -10,6 +10,7 @@ import com.ktune.android.session.PrefsPlayerConfigRepository
 import com.ktune.android.session.PrefsSessionStore
 import com.ktune.android.smb.SmbShares
 import com.ktune.shared.player.PlaybackDetails
+import com.ktune.shared.player.SleepTimer
 import com.ktune.shared.session.AccountStore
 import com.ktune.shared.settings.AppSettings
 import com.ktune.shared.settings.appLanguage
@@ -38,6 +39,8 @@ class KtuneApplication : Application() {
     lateinit var settings: AppSettings
         private set
     lateinit var pinStore: PinStore
+    /** スリープタイマー。画面を閉じても動くよう、アプリ全体で1つ持つ（止めるのは MusicService）。 */
+    val sleepTimer = SleepTimer()
     lateinit var sharedPlaylistStore: SharedPlaylistStore
     lateinit var searchHistoryStore: SearchHistoryStore
         private set

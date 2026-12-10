@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
             playbackDetails = app.playbackDetails,
             downloads = app.downloads,
             networkShares = app.smbShares,
+            sleepTimer = app.sleepTimer,
         )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

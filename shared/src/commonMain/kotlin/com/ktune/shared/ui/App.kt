@@ -75,6 +75,7 @@ import com.ktune.shared.network.SmbServer
 import com.ktune.shared.network.SmbSongs
 import com.ktune.shared.player.PlaybackDetails
 import com.ktune.shared.player.PlayerController
+import com.ktune.shared.player.SleepTimer
 import com.ktune.shared.session.AccountStore
 import com.ktune.shared.session.SavedAccount
 import com.ktune.shared.settings.AppSettings
@@ -138,6 +139,8 @@ class PlatformFeatures(
     val downloads: Downloads? = null,
     /** 共有フォルダ（SMB）への接続。対応していない環境では null。 */
     val networkShares: NetworkShares? = null,
+    /** スリープタイマー。対応していない環境では null。 */
+    val sleepTimer: SleepTimer? = null,
 )
 
 /**
@@ -711,6 +714,7 @@ fun KtuneApp(
                             // 共有フォルダの曲にはコメントがない
                             loadComments = { id -> if (SmbSongs.isSmb(id)) CommentPage(emptyList(), null) else youTube.comments(id) },
                             loadMoreComments = youTube::moreComments,
+                            sleepTimer = platform.sleepTimer,
                         )
                     }
                 }
