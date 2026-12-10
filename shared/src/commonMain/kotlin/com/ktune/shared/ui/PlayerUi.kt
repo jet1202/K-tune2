@@ -573,14 +573,8 @@ private fun SeekBar(state: PlayerState, controller: PlayerController) {
 /** 並べ替え用に、同じ曲が複数あっても区別できるキーを付ける。 */
 private data class QueueEntry(val key: String, val song: Song)
 
-private fun keyed(queue: List<Song>): List<QueueEntry> {
-    val seen = HashMap<String, Int>()
-    return queue.map { song ->
-        val n = (seen[song.videoId] ?: 0) + 1
-        seen[song.videoId] = n
-        QueueEntry("${song.videoId}#$n", song)
-    }
-}
+private fun keyed(queue: List<Song>): List<QueueEntry> =
+    occurrenceKeys(queue.map { it.videoId }).zip(queue, ::QueueEntry)
 
 /** 再生キュー。ドラッグで並べ替え、×で削除。上部にシャッフル・全削除・繰り返し設定。 */
 @Composable

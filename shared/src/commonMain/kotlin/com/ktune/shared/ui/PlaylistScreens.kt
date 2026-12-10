@@ -341,16 +341,20 @@ fun LocalPlaylistScreen(
     reordering: Boolean = false,
 ) {
     // 並べ替え中は画面の中だけで動かし、指を離したときに保存する
-    var songs by remember { mutableStateOf(playlist.songs) }
+    // 同じ曲が何回入っていても、行ごとに別のキーを持たせる（キーが重なると一覧が落ちる）
+    var rows by remember { mutableStateOf(playlistRows(playlist.songs)) }
     var dragFrom by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(playlist.songs) { if (dragFrom == null) songs = playlist.songs }
+    LaunchedEffect(playlist.songs) { if (dragFrom == null) rows = playlistRows(playlist.songs) }
+    val songs = remember(rows) { rows.map { it.song } }
     // 手で並べ替えられるのは、並べ替えの状態で「デフォルト」（並べてある順）で表示しているときだけ
     val reorderable = reordering && sort == SongSort.Default
-    val shown = if (sort == SongSort.Default) songs else remember(playlist.songs, sort) { sort.apply(playlist.songs) }
+    val storedKeys = remember(playlist.songs) { playlistRows(playlist.songs).map { it.key } }
+    val shownRows = if (sort == SongSort.Default) rows else remember(rows, sort) { sort.applyBy(rows) { it.song } }
+    val shown = remember(shownRows) { shownRows.map { it.song } }
     val listState = rememberLazyListState()
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         // 先頭の1行（見出し）の分だけずれる
-        songs = songs.toMutableList().apply { add(to.index - 1, removeAt(from.index - 1)) }
+        rows = rows.toMutableList().apply { add(to.index - 1, removeAt(from.index - 1)) }
     }
 
     LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
@@ -385,8 +389,9 @@ fun LocalPlaylistScreen(
                 )
             }
         }
-        itemsIndexed(shown, key = { _, s -> s.videoId }) { index, song ->
-            ReorderableItem(reorderState, key = song.videoId, enabled = reorderable) { isDragging ->
+        itemsIndexed(shownRows, key = { _, r -> r.key }) { index, row ->
+            val song = row.song
+            ReorderableItem(reorderState, key = row.key, enabled = reorderable) { isDragging ->
                 Surface(color = if (isDragging) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface) {
                     SongRow(
                         song,
@@ -394,7 +399,7 @@ fun LocalPlaylistScreen(
                         isCurrent = song.videoId == currentVideoId,
                         // 並べ替えて表示しているときは、保存されている順番での位置で消す
                         onRemoveFromPlaylist = {
-                            val stored = playlist.songs.indexOfFirst { it.videoId == song.videoId }
+                            val stored = storedKeys.indexOf(row.key)
                             if (stored >= 0) onRemove(stored)
                         },
                         leading = if (reorderable) {
@@ -403,7 +408,8 @@ fun LocalPlaylistScreen(
                                     onDragStarted = { dragFrom = index },
                                     onDragStopped = {
                                         val from = dragFrom
-                                        val to = songs.indexOfFirst { it.videoId == song.videoId }
+                                        // 動かしている途中は [rows] のキーが元のまま並び替わっている
+                                        val to = rows.indexOfFirst { it.key == row.key }
                                         dragFrom = null
                                         if (from != null && to >= 0 && from != to) onMove(from, to)
                                     },

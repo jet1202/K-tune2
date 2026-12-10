@@ -50,8 +50,11 @@ data class CollectionPage(
     val continuation: String?,
     /** 自分の YouTube Music のプレイリストで、曲の追加・削除・並べ替えや削除ができる。 */
     val editable: Boolean = false,
-    /** プレイリストの中での曲の ID（曲ID → setVideoId）。削除・並べ替えに使う。 */
-    val setVideoIds: Map<String, String> = emptyMap(),
+    /**
+     * プレイリストの中での曲の ID（playlistSetVideoId）。[songs] と同じ並びで、無い曲は null。削除・並べ替えに使う。
+     * 同じ曲が2回以上入っていても、1つずつ別の ID を持つ。
+     */
+    val setVideoIds: List<String?> = emptyList(),
 )
 
 /** URL から取り込んだプレイリスト・ミックスリスト。 */
@@ -61,7 +64,8 @@ data class ImportedPlaylist(val title: String, val songs: List<Song>)
 data class CollectionChunk(
     val songs: List<Song>,
     val continuation: String?,
-    val setVideoIds: Map<String, String> = emptyMap(),
+    /** [CollectionPage.setVideoIds] と同じ。[songs] と同じ並び。 */
+    val setVideoIds: List<String?> = emptyList(),
 )
 
 @Serializable

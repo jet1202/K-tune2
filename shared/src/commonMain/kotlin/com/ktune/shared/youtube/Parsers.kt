@@ -100,8 +100,8 @@ internal object Parsers {
         val albumArtist = header?.get("straplineTextOne").text
         // アルバムの画面なら、曲のアルバム名にアルバムの題名を入れる
         val albumTitle = title.takeIf { header != null && playlistShelf == null }
-        val items = shelf.findAll("musicResponsiveListItemRenderer")
-        val songs = items.mapNotNull { listItemSong(it) }
+        val (rawSongs, setVideoIds) = songsWithSetVideoIds(shelf.findAll("musicResponsiveListItemRenderer"))
+        val songs = rawSongs
             .map { song ->
                 // アルバムの曲は個別のサムネイルやアーティスト名を持たないことがある
                 song.copy(
@@ -114,24 +114,26 @@ internal object Parsers {
             title, subtitle, thumbnail, songs, continuation(shelf),
             // 自分のプレイリストは、編集できる見出し（musicEditablePlaylistDetailHeaderRenderer）で届く
             editable = root.findFirst("musicEditablePlaylistDetailHeaderRenderer") != null,
-            setVideoIds = setVideoIds(items),
+            setVideoIds = setVideoIds,
         )
     }
 
     /** 続きの読み込み（continuation）レスポンスから曲を取り出す。 */
     fun collectionContinuation(root: JsonElement): CollectionChunk {
-        val items = root.findAll("musicResponsiveListItemRenderer")
-        return CollectionChunk(items.mapNotNull { listItemSong(it) }, continuation(root), setVideoIds(items))
+        val (songs, setVideoIds) = songsWithSetVideoIds(root.findAll("musicResponsiveListItemRenderer"))
+        return CollectionChunk(songs, continuation(root), setVideoIds)
     }
 
-    /** プレイリストの中での曲の ID（playlistSetVideoId）。曲ID → setVideoId。 */
-    private fun setVideoIds(items: List<JsonElement>): Map<String, String> =
-        items.mapNotNull { r ->
-            val data = r["playlistItemData"] ?: return@mapNotNull null
-            val videoId = data["videoId"].str ?: return@mapNotNull null
-            val setVideoId = data["playlistSetVideoId"].str ?: return@mapNotNull null
-            videoId to setVideoId
-        }.toMap()
+    /**
+     * 一覧の行から、曲と、プレイリストの中での曲の ID（playlistSetVideoId、無ければ null）を同じ並びで取り出す。
+     * 同じ曲が何回入っていても、行ごとに別々に取り出す。
+     */
+    private fun songsWithSetVideoIds(items: List<JsonElement>): Pair<List<Song>, List<String?>> {
+        val rows = items.mapNotNull { r ->
+            listItemSong(r)?.let { it to r["playlistItemData"]?.get("playlistSetVideoId").str }
+        }
+        return rows.map { it.first } to rows.map { it.second }
+    }
 
     fun continuation(root: JsonElement): String? =
         root.findFirst("continuationCommand")?.get("token").str

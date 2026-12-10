@@ -41,8 +41,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -555,19 +557,21 @@ fun CollectionScreen(
         is Load.Failed -> ErrorMessage(load.message, onRetry)
         is Load.Ready -> {
             val page = load.value
-            var songs by remember(page) { mutableStateOf(page.songs) }
-            var setVideoIds by remember(page) { mutableStateOf(page.setVideoIds) }
+            // 同じ曲が何回入っていても、行ごとに別のキーを持たせる（キーが重なると一覧が落ちる）
+            var rows by remember(page) { mutableStateOf(playlistRows(page.songs, page.setVideoIds)) }
             var continuation by remember(page) { mutableStateOf(page.continuation) }
             var loadingMore by remember(page) { mutableStateOf(false) }
-            val shown = remember(songs, sort) { sort.apply(songs) }
+            val songs = remember(rows) { rows.map { it.song } }
+            val shownRows = remember(rows, sort) { sort.applyBy(rows) { it.song } }
+            val shown = remember(shownRows) { shownRows.map { it.song } }
             // 手で並べ替えられるのは、自分のプレイリストを「デフォルト」で表示していて、全部の曲がそろっているときだけ
             val reorderable = reordering && page.editable && sort == SongSort.Default && continuation == null
             var dragFrom by remember { mutableStateOf<Int?>(null) }
             val listState = rememberLazyListState()
             val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-                val fromIndex = songs.indexOfFirst { it.videoId == from.key }
-                val toIndex = songs.indexOfFirst { it.videoId == to.key }
-                if (fromIndex >= 0 && toIndex >= 0) songs = songs.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+                val fromIndex = rows.indexOfFirst { it.key == from.key }
+                val toIndex = rows.indexOfFirst { it.key == to.key }
+                if (fromIndex >= 0 && toIndex >= 0) rows = rows.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
             }
             val nearEnd by remember {
                 derivedStateOf {
@@ -576,19 +580,35 @@ fun CollectionScreen(
                 }
             }
             // 並べ替えや編集には全部の曲がそろっている必要があるので、そのときは続きを最後まで読み込む
-            LaunchedEffect(nearEnd, continuation, sort) {
-                val token = continuation
-                if ((nearEnd || sort != SongSort.Default || page.editable) && token != null && !loadingMore) {
-                    loadingMore = true
-                    runCatchingCancellable { loadMore(token) }
-                        .onSuccess { chunk ->
-                            songs = (songs + chunk.songs).distinctBy { it.videoId }
-                            setVideoIds = setVideoIds + chunk.setVideoIds
-                            continuation = chunk.continuation
+            val currentSort by rememberUpdatedState(sort)
+            val currentLoadMore by rememberUpdatedState(loadMore)
+            // issue #12: 読み込み中にスクロールして末尾から離れても、読み込みを取り消さない。
+            // 条件（末尾の近く・並べ方）が変わるたびに作り直すのではなく、画面を開いているあいだ1つだけ動かし、
+            // 「続きが要る」になるたびに1ページずつ読む（読み込み中に変わった分は、読み終わってから見る）
+            LaunchedEffect(page) {
+                snapshotFlow { continuation.takeIf { nearEnd || currentSort != SongSort.Default || page.editable } }
+                    .collect { token ->
+                        if (token == null) return@collect
+                        loadingMore = true
+                        try {
+                            runCatchingCancellable { currentLoadMore(token) }
+                                .onSuccess { chunk ->
+                                    // 続きが前と重なって届いたときは、同じ行（同じ setVideoId）を2回入れない
+                                    val known = rows.mapNotNullTo(HashSet()) { it.setVideoId }
+                                    val fresh = chunk.songs.indices.filter { i -> chunk.setVideoIds.getOrNull(i)?.let { it !in known } ?: true }
+                                    rows = playlistRows(
+                                        rows.map { it.song } + fresh.map { chunk.songs[it] },
+                                        rows.map { it.setVideoId } + fresh.map { chunk.setVideoIds.getOrNull(it) },
+                                    )
+                                    // 同じ続きが返ってきたら、そこで終わりにする（同じページを読み続けない）
+                                    continuation = chunk.continuation?.takeIf { it != token }
+                                }
+                                .onFailure { continuation = null }
+                        } finally {
+                            // 画面を閉じて取り消されたときも、読み込み中のまま残さない
+                            loadingMore = false
                         }
-                        .onFailure { continuation = null }
-                    loadingMore = false
-                }
+                    }
             }
 
             LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
@@ -629,9 +649,10 @@ fun CollectionScreen(
                         )
                     }
                 }
-                itemsIndexed(shown, key = { _, s -> s.videoId }) { index, song ->
-                    val setVideoId = setVideoIds[song.videoId]
-                    ReorderableItem(reorderState, key = song.videoId, enabled = reorderable) { isDragging ->
+                itemsIndexed(shownRows, key = { _, r -> r.key }) { index, row ->
+                    val song = row.song
+                    val setVideoId = row.setVideoId
+                    ReorderableItem(reorderState, key = row.key, enabled = reorderable) { isDragging ->
                         Surface(color = if (isDragging) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface) {
                             SongRow(
                                 song,
@@ -639,20 +660,20 @@ fun CollectionScreen(
                                 isCurrent = song.videoId == currentVideoId,
                                 onRemoveFromPlaylist = if (page.editable && setVideoId != null) {
                                     {
-                                        songs = songs.filterNot { it.videoId == song.videoId }
+                                        rows = rows.filterNot { it.key == row.key }
                                         onRemoveSong(song, setVideoId)
                                     }
                                 } else null,
                                 leading = if (reorderable && setVideoId != null) {
                                     {
                                         DragHandle(
-                                            onDragStarted = { dragFrom = songs.indexOfFirst { it.videoId == song.videoId } },
+                                            onDragStarted = { dragFrom = rows.indexOfFirst { it.key == row.key } },
                                             onDragStopped = {
                                                 val from = dragFrom
-                                                val to = songs.indexOfFirst { it.videoId == song.videoId }
+                                                val to = rows.indexOfFirst { it.key == row.key }
                                                 dragFrom = null
                                                 if (from != null && to >= 0 && from != to) {
-                                                    val successor = songs.getOrNull(to + 1)?.let { setVideoIds[it.videoId] }
+                                                    val successor = rows.getOrNull(to + 1)?.setVideoId
                                                     onMoveSong(setVideoId, successor)
                                                 }
                                             },

@@ -21,8 +21,8 @@ android {
         applicationId = "com.ktune.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 28
-        versionName = "1.2.2"
+        versionCode = 29
+        versionName = "1.2.3"
     }
 
     signingConfigs {

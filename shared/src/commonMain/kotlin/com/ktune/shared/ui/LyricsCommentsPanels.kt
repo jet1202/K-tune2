@@ -184,14 +184,18 @@ internal fun CommentsPanel(
         if (loading) return
         loading = true
         scope.launch {
-            runCatchingCancellable { loadMore(token) }
-                .onSuccess { page ->
-                    val known = comments.map { it.id }.toSet()
-                    comments += page.comments.filter { it.id !in known }
-                    continuation = page.continuation?.takeIf { it != token && page.comments.isNotEmpty() }
-                }
-                .onFailure { continuation = null }
-            loading = false
+            try {
+                runCatchingCancellable { loadMore(token) }
+                    .onSuccess { page ->
+                        val known = comments.map { it.id }.toSet()
+                        comments += page.comments.filter { it.id !in known }
+                        continuation = page.continuation?.takeIf { it != token && page.comments.isNotEmpty() }
+                    }
+                    .onFailure { continuation = null }
+            } finally {
+                // 取り消されたときも、読み込み中のまま残さない（残ると以後の続きを読めなくなる）
+                loading = false
+            }
         }
     }
 

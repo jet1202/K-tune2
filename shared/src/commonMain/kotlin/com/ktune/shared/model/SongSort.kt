@@ -21,13 +21,16 @@ enum class SongSort(private val labelTr: Tr) {
 
     val label: String get() = labelTr.text
 
-    fun apply(songs: List<Song>): List<Song> = when (this) {
-        Default, Added -> songs
-        DefaultReverse, AddedReverse -> songs.reversed()
-        Title -> songs.sortedWith(compareBy<Song> { it.title.lowercase() }.thenBy { it.artists.lowercase() })
-        Artist -> songs.sortedWith(compareBy<Song> { it.artists.lowercase() }.thenBy { it.title.lowercase() })
+    fun apply(songs: List<Song>): List<Song> = applyBy(songs) { it }
+
+    /** 曲を持つ行（プレイリストの1行など）を、[song] で取り出した曲で並べる。 */
+    fun <T> applyBy(items: List<T>, song: (T) -> Song): List<T> = when (this) {
+        Default, Added -> items
+        DefaultReverse, AddedReverse -> items.reversed()
+        Title -> items.sortedWith(compareBy<T> { song(it).title.lowercase() }.thenBy { song(it).artists.lowercase() })
+        Artist -> items.sortedWith(compareBy<T> { song(it).artists.lowercase() }.thenBy { song(it).title.lowercase() })
         // 長さが分からない曲は最後
-        Duration -> songs.sortedWith(compareBy(nullsLast()) { SongText.parseDurationSec(it.durationText) })
+        Duration -> items.sortedWith(compareBy(nullsLast()) { SongText.parseDurationSec(song(it).durationText) })
     }
 
     /** プレイリストの選択肢に直す（以前の版で保存した「追加した順」は「デフォルト」として扱う）。 */
