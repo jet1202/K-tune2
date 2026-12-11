@@ -39,6 +39,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlin.coroutines.cancellation.CancellationException
@@ -185,7 +187,7 @@ class YouTubeMusic(
 
     /** 変更の結果を確かめる。失敗なら例外にする。 */
     private suspend fun HttpResponse.requireSuccess(): JsonElement {
-        val body = runCatching { json() }.getOrNull()
+        val body = runCatchingCancellable { json() }.getOrNull()
         val failed = !status.isSuccess() || body?.findFirst("status").str.let { it != null && it != "STATUS_SUCCEEDED" }
         if (failed) {
             val message = body?.findFirst("error")?.get("message").str
@@ -265,6 +267,7 @@ class YouTubeMusic(
         lyricsMutex.withLock { if (key in lyricsCache) return lyricsCache[key] }
         var firstPlain: Lyrics? = null
         var result: Lyrics? = null
+        var anyFailed = false
         for (id in order) {
             val found = runCatchingCancellable {
                 when (id) {
@@ -274,7 +277,7 @@ class YouTubeMusic(
                     SourceIds.LRC_RED -> lrcRed.find(song)
                     else -> null
                 }
-            }.getOrNull()?.takeUnless { it.isBlank } ?: continue
+            }.onFailure { anyFailed = true }.getOrNull()?.takeUnless { it.isBlank } ?: continue
             if (found.synced || !preferSynced) {
                 result = found
                 break
@@ -283,7 +286,11 @@ class YouTubeMusic(
         }
         // 同期歌詞がどこにもなければ、見つかった中でいちばん上の取得元の歌詞
         if (result == null) result = firstPlain
-        lyricsMutex.withLock { lyricsCache[key] = result }
+        // 通信の失敗で見つからなかったときは覚えない（覚えると、つながってからも「歌詞なし」のままになる）。
+        // 同期歌詞を探す途中で失敗したときも、次は同期歌詞が見つかるかもしれないので覚えない。
+        if (!anyFailed || (result != null && (result.synced || !preferSynced))) {
+            lyricsMutex.withLock { lyricsCache[key] = result }
+        }
         return result
     }
 
@@ -341,15 +348,20 @@ class YouTubeMusic(
             streamCache[key]
                 ?.takeIf { (it.expiresAtEpochMs ?: Long.MAX_VALUE) - now > 60_000 }
                 ?.let { return it }
-            inFlight[key] ?: scope.async { resolveFromSources(videoId, quality, sources) }.also { inFlight[key] = it }
+            inFlight[key] ?: scope.async {
+                // 頼んだ側が途中でやめても取得は続け、終わったら（失敗でも）自分で片付ける。
+                // 頼んだ側の後始末に任せると、取り消されたときに終わった取得が残り、
+                // 古い失敗や期限切れの URL を次に頼んだ人へ返してしまう。
+                try {
+                    resolveFromSources(videoId, quality, sources).also { resolved ->
+                        streamMutex.withLock { streamCache[key] = resolved }
+                    }
+                } finally {
+                    withContext(NonCancellable) { streamMutex.withLock { inFlight.remove(key) } }
+                }
+            }.also { inFlight[key] = it }
         }
-        try {
-            val resolved = job.await()
-            streamMutex.withLock { streamCache[key] = resolved }
-            return resolved
-        } finally {
-            streamMutex.withLock { if (inFlight[key] === job && job.isCompleted) inFlight.remove(key) }
-        }
+        return job.await()
     }
 
     /**
@@ -489,14 +501,19 @@ class YouTubeMusic(
         val fromPlayer = runCatchingCancellable {
             innerTube.player(client, videoId).json().findFirst("videoDetails")?.get("musicVideoType").str
         }.getOrNull()
-        val type = fromPlayer ?: runCatchingCancellable {
+        if (fromPlayer != null) {
+            streamMutex.withLock { videoTypeCache[videoId] = fromPlayer }
+            return fromPlayer
+        }
+        val fromNext = runCatchingCancellable {
             innerTube.next(client, videoId = videoId, playlistId = "RDAMVM$videoId").json()
                 .findAll("playlistPanelVideoRenderer")
                 .firstOrNull { it["videoId"].str == videoId }
                 ?.findFirst("musicVideoType").str
-        }.getOrNull()
-        streamMutex.withLock { videoTypeCache[videoId] = type }
-        return type
+        }
+        // 通信の失敗で分からなかったときは覚えない（次の再生で調べ直す）
+        fromNext.onSuccess { type -> streamMutex.withLock { videoTypeCache[videoId] = type } }
+        return fromNext.getOrNull()
     }
 
     private suspend fun extractYouTube(videoId: String, quality: StreamQuality): YouTubeAudio = coroutineScope {

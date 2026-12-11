@@ -43,6 +43,7 @@ class YouTubeDataSource(
     }
 
     private var uri: Uri? = null
+    private var videoId: String? = null
     private var stream: ResolvedStream? = null
     private var upstream: HttpDataSource? = null
     private var opened = false
@@ -65,17 +66,15 @@ class YouTubeDataSource(
         songFromUri(dataSpec.uri)?.let(youTube::rememberSong)
         transferInitializing(dataSpec)
 
+        this.videoId = videoId
         position = dataSpec.position
         try {
             openWithStream(videoId, dataSpec)
         } catch (e: HttpDataSource.InvalidResponseCodeException) {
             // URLの期限切れなど。1回だけ取り直す
-            if (e.responseCode == 403 || e.responseCode == 410) {
-                runBlocking { youTube.invalidateStream(videoId) }
-                openWithStream(videoId, dataSpec)
-            } else {
-                throw e
-            }
+            if (!e.isExpired()) throw e
+            runBlocking { youTube.invalidateStream(videoId) }
+            openWithStream(videoId, dataSpec)
         }
 
         opened = true
@@ -92,6 +91,28 @@ class YouTubeDataSource(
         stream = resolved
         end = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.position + dataSpec.length else resolved.contentLength ?: -1L
         openChunk()
+    }
+
+    private fun HttpDataSource.InvalidResponseCodeException.isExpired() = responseCode == 403 || responseCode == 410
+
+    /**
+     * 続きの範囲を開く。曲の途中でも URL の期限が切れることがある（一時停止して時間がたってから再開したときなど）ので、
+     * そのときは URL を取り直して、同じ位置から1回だけ開き直す。
+     */
+    private fun openNextChunk() {
+        try {
+            openChunk()
+        } catch (e: HttpDataSource.InvalidResponseCodeException) {
+            val id = videoId
+            if (!e.isExpired() || id == null) throw e
+            runBlocking { youTube.invalidateStream(id) }
+            stream = try {
+                runBlocking { resolve(id) }
+            } catch (cause: Exception) {
+                throw IOException(tr("再生URLを取得できませんでした: ${cause.message}", "Couldn't get the playback URL: ${cause.message}", "تعذّر الحصول على رابط التشغيل: ${cause.message}", "Ne eblis akiri la ludan URL: ${cause.message}"), cause)
+            }
+            openChunk()
+        }
     }
 
     private fun openChunk() {
@@ -114,7 +135,7 @@ class YouTubeDataSource(
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
         if (end >= 0 && position >= end) return C.RESULT_END_OF_INPUT
-        if (chunkRemaining == 0L) openChunk()
+        if (chunkRemaining == 0L) openNextChunk()
 
         val toRead = if (chunkRemaining > 0) minOf(length.toLong(), chunkRemaining).toInt() else length
         val read = (upstream ?: throw IOException(tr("開く前に読もうとしました", "Tried to read before opening", "محاولة قراءة قبل الفتح", "Provis legi antaŭ malfermo"))).read(buffer, offset, toRead)
@@ -141,6 +162,7 @@ class YouTubeDataSource(
         } finally {
             upstream = null
             stream = null
+            videoId = null
             if (opened) {
                 opened = false
                 transferEnded()

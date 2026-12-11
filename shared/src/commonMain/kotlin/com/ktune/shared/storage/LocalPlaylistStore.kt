@@ -70,6 +70,8 @@ class LocalPlaylistStore(private val store: KeyValueStore) {
 
     private fun load(): List<LocalPlaylist> =
         json.decodeOrNull(ListSerializer(LocalPlaylist.serializer()), store.getString(KEY)).orEmpty()
+            // 保存した中身に同じ ID が2つあると、一覧のキーが重なって落ちるので、読むときに1つにする
+            .distinctBy { it.id }
 
     private companion object {
         const val KEY = "local_playlists"

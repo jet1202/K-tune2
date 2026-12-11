@@ -39,6 +39,8 @@ class PinStore(private val store: KeyValueStore) {
     private fun load(): List<MusicItem.CollectionItem> =
         json.decodeOrNull(ListSerializer(PinnedEntry.serializer()), store.getString(KEY)).orEmpty()
             .map { MusicItem.CollectionItem(it.browseId, it.title, it.subtitle, it.thumbnailUrl, it.kind) }
+            // 保存した中身に同じものが2つあると、一覧のキーが重なって落ちるので、読むときに1つにする
+            .distinctBy { it.browseId }
 
     private companion object {
         const val KEY = "pinned_collections"

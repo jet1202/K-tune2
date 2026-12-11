@@ -65,6 +65,8 @@ kotlin {
             // 画面の動き（スクロールなど）を確かめるテスト用
             implementation("org.jetbrains.compose.ui:ui-test:${libs.versions.compose.multiplatform.get()}")
             implementation(compose.desktop.currentOs)
+            // 通信を差し替えて、失敗や取り消しのときの動きを確かめるテスト用
+            implementation(libs.ktor.client.mock)
         }
     }
 }

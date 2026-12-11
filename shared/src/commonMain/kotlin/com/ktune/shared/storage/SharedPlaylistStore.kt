@@ -56,6 +56,8 @@ class SharedPlaylistStore(private val store: KeyValueStore) {
     private fun load(): List<MusicItem.CollectionItem> =
         json.decodeOrNull(ListSerializer(SharedEntry.serializer()), store.getString(KEY)).orEmpty()
             .map { MusicItem.CollectionItem(it.browseId, it.title, it.subtitle, it.thumbnailUrl, CollectionKind.Playlist) }
+            // 保存した中身に同じものが2つあると、一覧のキーが重なって落ちるので、読むときに1つにする
+            .distinctBy { it.browseId }
 
     private companion object {
         const val KEY = "shared_playlists"

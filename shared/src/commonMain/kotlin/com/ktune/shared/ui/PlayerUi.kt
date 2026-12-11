@@ -579,17 +579,19 @@ private fun keyed(queue: List<Song>): List<QueueEntry> =
 /** 再生キュー。ドラッグで並べ替え、×で削除。上部にシャッフル・全削除・繰り返し設定。 */
 @Composable
 private fun QueuePanel(state: PlayerState, controller: PlayerController, onMessage: (String) -> Unit) {
-    var entries by remember { mutableStateOf(keyed(state.queue)) }
+    val actual = remember(state.queue) { keyed(state.queue) }
+    var entries by remember { mutableStateOf(actual) }
     var dragFrom by remember { mutableStateOf<Int?>(null) }
     // ドラッグ中以外は、プレイヤーの実際のキューに合わせる
-    LaunchedEffect(state.queue) { if (dragFrom == null) entries = keyed(state.queue) }
+    LaunchedEffect(actual) { if (dragFrom == null) entries = actual }
 
     val listState = rememberLazyListState()
     LaunchedEffect(Unit) { if (state.currentIndex > 0) listState.scrollToItem(state.currentIndex) }
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         entries = entries.toMutableList().apply { add(to.index, removeAt(from.index)) }
     }
-    val currentKey = entries.getOrNull(state.currentIndex)?.key
+    // 再生中の曲は、実際のキューの位置で決める（ドラッグ中に並びが変わっても、別の曲を再生中に見せない）
+    val currentKey = actual.getOrNull(state.currentIndex)?.key
     var confirmClear by remember { mutableStateOf(false) }
     val duplicateCount = remember(state.queue, state.currentIndex) {
         duplicateIndices(state.queue.map { it.videoId }, state.currentIndex).size

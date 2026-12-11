@@ -163,8 +163,11 @@ fun ImportPlaylistDialog(
                     val target = ref ?: return@TextButton
                     scope.launch {
                         loading = true
-                        runCatchingCancellable { onImport(target) }.onFailure { error = it.message ?: it.toString() }
-                        loading = false
+                        try {
+                            runCatchingCancellable { onImport(target) }.onFailure { error = it.message ?: it.toString() }
+                        } finally {
+                            loading = false
+                        }
                     }
                 },
             ) { Text(tr("取り込む", "Import", "استيراد", "Importi")) }

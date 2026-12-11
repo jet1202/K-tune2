@@ -168,7 +168,8 @@ fun SearchScreen(
         // 入力中は、合う履歴（最大3件）と候補を出す
         if (input != submitted) {
             val pastMatches = SearchHistoryStore.matching(history, input).take(3)
-            val others = suggestions.filterNot { s -> pastMatches.any { it.equals(s, ignoreCase = true) } }
+            // 候補に同じ言葉が2回来ることがある（一覧のキーが重なると落ちる）
+            val others = suggestions.distinct().filterNot { s -> pastMatches.any { it.equals(s, ignoreCase = true) } }
             if (pastMatches.isNotEmpty() || others.isNotEmpty()) {
                 LazyColumn(contentPadding = contentPadding) {
                     items(pastMatches, key = { "h:$it" }) { q ->

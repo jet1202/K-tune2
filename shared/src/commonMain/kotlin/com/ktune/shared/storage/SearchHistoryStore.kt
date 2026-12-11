@@ -32,6 +32,8 @@ class SearchHistoryStore(private val store: KeyValueStore) {
 
     private fun load(): List<String> =
         json.decodeOrNull(ListSerializer(String.serializer()), store.getString(KEY)).orEmpty()
+            // 保存した中身に同じ言葉が2つあると、一覧のキーが重なって落ちるので、読むときに1つにする
+            .distinctBy { it.lowercase() }
 
     companion object {
         const val MAX = 30

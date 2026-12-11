@@ -260,9 +260,12 @@ internal fun SmbServerDialog(
                             testing = true
                             testResult = null
                             scope.launch {
-                                testResult = runCatchingCancellable { shares.test(server, passwordArg) }
-                                    .fold({ tr("接続できました", "Connected", "تم الاتصال", "Konektita") }, { tr("接続できませんでした：", "Couldn't connect: ", "تعذّر الاتصال: ", "Ne eblis konekti: ") + smbErrorMessage(it) })
-                                testing = false
+                                try {
+                                    testResult = runCatchingCancellable { shares.test(server, passwordArg) }
+                                        .fold({ tr("接続できました", "Connected", "تم الاتصال", "Konektita") }, { tr("接続できませんでした：", "Couldn't connect: ", "تعذّر الاتصال: ", "Ne eblis konekti: ") + smbErrorMessage(it) })
+                                } finally {
+                                    testing = false
+                                }
                             }
                         },
                     ) { Text(tr("接続テスト", "Test connection", "اختبار الاتصال", "Testi la konekton")) }

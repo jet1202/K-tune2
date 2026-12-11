@@ -92,6 +92,7 @@ import com.ktune.shared.youtube.MAX_MIX_SONGS
 import com.ktune.shared.youtube.PlaylistRef
 import com.ktune.shared.youtube.YouTubeMusic
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.StateFlow
@@ -217,13 +218,27 @@ fun KtuneApp(
         // プレイリストの全曲（まだ読み込んでいない続きも含む）。何度も取りに行かないよう、最近開いたものだけ覚えておく。
         // アカウントを切り替えたら中身が変わるので、覚え直す
         val fullLists = remember(session) { LruCache<String, Deferred<List<Song>>>(20) }
+        /** [page] とその続きの全曲。続きを取れなかったときは取れた分だけ返し、覚えない（次に開いたとき取り直す）。 */
+        fun allSongsAsync(browseId: String, page: suspend () -> CollectionPage?): Deferred<List<Song>> = scope.async {
+            val first = page() ?: return@async emptyList()
+            val rest = runCatchingCancellable { youTube.collectionRest(first.continuation) }
+            if (rest.isFailure && fullLists[browseId] === coroutineContext[Job]) fullLists.removeIf { it == browseId }
+            (first.songs + rest.getOrDefault(emptyList())).distinctBy { it.videoId }
+        }
         fun fullSongs(browseId: String, page: CollectionPage): Deferred<List<Song>> =
-            fullLists.getOrPut(browseId) {
-                scope.async {
-                    (page.songs + runCatchingCancellable { youTube.collectionRest(page.continuation) }.getOrDefault(emptyList()))
-                        .distinctBy { it.videoId }
-                }
+            fullLists.getOrPut(browseId) { allSongsAsync(browseId) { page } }
+        /**
+         * 自分のプレイリストを変える。変更が終わってから YouTube の今の中身で全曲を取り直す
+         * （開いたときの古い一覧を覚えたままだと、「すべて再生」で消した曲が流れたり、並べ替える前の順になったりする）。
+         * 取り直せなかったときは [fallback] の曲を使う。
+         */
+        fun editYouTubePlaylist(browseId: String, fallback: CollectionPage?, edit: suspend () -> Unit) {
+            val editing = scope.launch { edit() }
+            fullLists[browseId] = allSongsAsync(browseId) {
+                editing.join()
+                runCatchingCancellable { youTube.collection(browseId) }.getOrNull() ?: fallback
             }
+        }
 
         fun toast(message: String) {
             scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(message) }
@@ -537,8 +552,7 @@ fun KtuneApp(
                                 reordering = reordering,
                                 onRemoveSong = { song, setVideoId ->
                                     val browseId = route.item.browseId
-                                    fullLists.removeIf { it == browseId }
-                                    scope.launch {
+                                    editYouTubePlaylist(browseId, (page as? Load.Ready)?.value) {
                                         runCatchingCancellable { youTube.removeFromPlaylist(browseId, setVideoId, song.videoId) }
                                             .onSuccess { toast(tr("「${song.title}」をプレイリストから削除しました", "Removed \"${song.title}\" from the playlist", "أُزيلت «${song.title}» من القائمة", "Forigis „${song.title}“ el la ludlisto")) }
                                             .onFailure { toast(it.message ?: "Error"); retryPage() }
@@ -546,8 +560,7 @@ fun KtuneApp(
                                 },
                                 onMoveSong = { setVideoId, successor ->
                                     val browseId = route.item.browseId
-                                    fullLists.removeIf { it == browseId }
-                                    scope.launch {
+                                    editYouTubePlaylist(browseId, (page as? Load.Ready)?.value) {
                                         runCatchingCancellable { youTube.movePlaylistSong(browseId, setVideoId, successor) }
                                             .onFailure { toast(it.message ?: "Error"); retryPage() }
                                     }
@@ -760,8 +773,7 @@ fun KtuneApp(
                         }
                     },
                     onAddRemote = { p, songs ->
-                        fullLists.removeIf { it == p.browseId }
-                        scope.launch {
+                        editYouTubePlaylist(p.browseId, fallback = null) {
                             runCatchingCancellable { youTube.addToPlaylist(p.browseId, songs.map { it.videoId }) }
                                 .onSuccess {
                                     toast(

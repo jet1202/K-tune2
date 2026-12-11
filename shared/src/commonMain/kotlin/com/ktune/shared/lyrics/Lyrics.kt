@@ -6,7 +6,6 @@ import com.ktune.shared.model.Song
 import com.ktune.shared.model.SongMatch
 import com.ktune.shared.model.SongText
 import com.ktune.shared.util.doubleOrNull
-import com.ktune.shared.util.runCatchingCancellable
 import com.ktune.shared.util.stringOrNull
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
@@ -94,24 +93,23 @@ class LrcLib(private val http: HttpClient) {
         val artist = SongText.mainArtist(song.artists)
         val durationSec = SongText.parseDurationSec(song.durationText)
 
-        // まず曲名・アーティスト・長さがぴったり合うものを探し、なければ検索する
-        val exact = runCatchingCancellable {
-            request("https://lrclib.net/api/get") {
-                parameter("track_name", title)
-                parameter("artist_name", artist)
-                song.album?.let { parameter("album_name", it) }
-                durationSec?.let { parameter("duration", it) }
-            } as? JsonObject
-        }.getOrNull()
+        // まず曲名・アーティスト・長さがぴったり合うものを探し、なければ検索する。
+        // 通信の失敗は「見つからない」にせず、そのまま投げる（呼んだ側が「歌詞なし」と覚えないように）
+        val exact = request("https://lrclib.net/api/get") {
+            parameter("track_name", title)
+            parameter("artist_name", artist)
+            song.album?.let { parameter("album_name", it) }
+            durationSec?.let { parameter("duration", it) }
+        } as? JsonObject
         val exactLyrics = exact?.toLyrics(durationSec)
         exactLyrics?.let { if (it.synced) return it }
 
-        val results = runCatchingCancellable {
+        val results = (
             request("https://lrclib.net/api/search") {
                 parameter("track_name", title)
                 parameter("artist_name", artist)
             } as? JsonArray
-        }.getOrNull().orEmpty().filterIsInstance<JsonObject>()
+            ).orEmpty().filterIsInstance<JsonObject>()
 
         // 長さが近いものを優先し、同期歌詞があるものを選ぶ。元の曲名にないバージョン表記（ライブなど）が付いたものは使わない
         val candidates = results

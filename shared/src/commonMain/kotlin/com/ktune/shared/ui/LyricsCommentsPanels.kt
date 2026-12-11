@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -51,7 +51,7 @@ import com.ktune.shared.model.Comment
 import com.ktune.shared.model.CommentPage
 import com.ktune.shared.model.Song
 import com.ktune.shared.util.runCatchingCancellable
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.filterNotNull
 
 /**
  * 「歌詞」：同期歌詞なら再生中の行を強調して自動でスクロールし、行を押すとそこへ移動する。
@@ -162,52 +162,53 @@ internal fun CommentsPanel(
     var loading by remember(videoId) { mutableStateOf(true) }
     var error by remember(videoId) { mutableStateOf<String?>(null) }
     var attempt by remember(videoId) { mutableStateOf(0) }
-    val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    val listState = remember(videoId) { LazyListState() }
 
     LaunchedEffect(videoId, attempt) {
         loading = true
         error = null
-        runCatchingCancellable { load(videoId) }
-            .onSuccess { page ->
-                comments.clear()
-                comments += page.comments
-                continuation = page.continuation
-                countText = page.countText
-            }
-            .onFailure { error = it.message ?: tr("読み込めませんでした", "Couldn't load", "تعذّر التحميل", "Ne eblis ŝargi") }
-        loading = false
-    }
-
-    fun loadNext() {
-        val token = continuation ?: return
-        if (loading) return
-        loading = true
-        scope.launch {
-            try {
-                runCatchingCancellable { loadMore(token) }
-                    .onSuccess { page ->
-                        val known = comments.map { it.id }.toSet()
-                        comments += page.comments.filter { it.id !in known }
-                        continuation = page.continuation?.takeIf { it != token && page.comments.isNotEmpty() }
-                    }
-                    .onFailure { continuation = null }
-            } finally {
-                // 取り消されたときも、読み込み中のまま残さない（残ると以後の続きを読めなくなる）
-                loading = false
-            }
+        try {
+            runCatchingCancellable { load(videoId) }
+                .onSuccess { page ->
+                    comments.clear()
+                    // 同じコメントが2回届くことがある（一覧のキーが重なると落ちる）
+                    comments += page.comments.distinctBy { it.id }
+                    continuation = page.continuation
+                    countText = page.countText
+                }
+                .onFailure { error = it.message ?: tr("読み込めませんでした", "Couldn't load", "تعذّر التحميل", "Ne eblis ŝargi") }
+        } finally {
+            loading = false
         }
     }
 
     // 最後の方まで見たら続きを読み込む
-    val nearEnd by remember {
+    val nearEnd by remember(listState) {
         derivedStateOf {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             last >= listState.layoutInfo.totalItemsCount - 3
         }
     }
-    LaunchedEffect(listState, videoId) {
-        snapshotFlow { nearEnd }.collect { if (it && comments.isNotEmpty()) loadNext() }
+    // 読み込みは1つの処理で順に行う。読み終わってもまだ末尾にいれば、続けて次を読む
+    // （「末尾に来た瞬間」だけで読むと、続きが短くて末尾から動かないときに止まってしまう）
+    LaunchedEffect(videoId) {
+        snapshotFlow { continuation.takeIf { nearEnd && comments.isNotEmpty() && !loading } }
+            .filterNotNull()
+            .collect { token ->
+                loading = true
+                try {
+                    runCatchingCancellable { loadMore(token) }
+                        .onSuccess { page ->
+                            val known = comments.mapTo(HashSet()) { it.id }
+                            comments += page.comments.filter { it.id !in known }.distinctBy { it.id }
+                            continuation = page.continuation?.takeIf { it != token && page.comments.isNotEmpty() }
+                        }
+                        .onFailure { continuation = null }
+                } finally {
+                    // 取り消されたときも、読み込み中のまま残さない（残ると以後の続きを読めなくなる）
+                    loading = false
+                }
+            }
     }
 
     when {
